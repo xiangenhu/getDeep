@@ -356,6 +356,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         title: movie.title,
         message: movie.message,
         form_note: movie.form_note,
+        focus: movie.focus,
       };
       set({ content, movieUrl: movie.movieUrl || null, phase: 'presenting', isGenerating: false });
 

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { saveJSON, loadJSON } from '@/lib/gcs';
+import type { FocusBox } from '@/lib/types';
 import crypto from 'crypto';
 
 interface StoredCreation {
@@ -15,6 +16,7 @@ interface StoredCreation {
   duration?: number;
   tone?: string;
   customVoice?: string;
+  focus?: FocusBox[];
   createdBy: string;
   createdAt: string;
 }
@@ -22,7 +24,7 @@ interface StoredCreation {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { imageUrl, title, message, form_note, recipe, language, link, linkLabel, duration, tone, customVoice, email } = body;
+    const { imageUrl, title, message, form_note, recipe, language, link, linkLabel, duration, tone, customVoice, focus, email } = body;
 
     if (!title || !message) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
@@ -42,6 +44,7 @@ export async function POST(request: NextRequest) {
       duration: typeof duration === 'number' ? duration : 30,
       tone: tone || '',
       customVoice: customVoice || '',
+      focus: Array.isArray(focus) ? focus : [],
       createdBy: email || 'anonymous',
       createdAt: new Date().toISOString(),
     };

@@ -2,8 +2,8 @@
 
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { useParams } from 'next/navigation';
-
-const BASE_DURATION = 30;
+import type { FocusBox } from '@/lib/types';
+import { BASE_DURATION, segStartTimes, computeShots, computeCamera, cameraStyles } from '@/lib/cinematics';
 
 function getLayerOpacity(time: number, fadeIn: number, holdUntil: number, fadeOut: number): number {
   if (time < fadeIn) return 0;
@@ -11,11 +11,6 @@ function getLayerOpacity(time: number, fadeIn: number, holdUntil: number, fadeOu
   if (time <= holdUntil) return 1;
   if (time <= fadeOut) return 1 - (time - holdUntil) / (fadeOut - holdUntil);
   return 0;
-}
-
-function segStartTimes(dur: number, count: number): number[] {
-  const sc = dur / BASE_DURATION;
-  return Array.from({ length: count }, (_, i) => (i === 0 ? 2 : 9 + (i - 1) * 2.2) * sc);
 }
 
 interface Creation {
@@ -30,6 +25,7 @@ interface Creation {
   duration?: number;
   tone?: string;
   customVoice?: string;
+  focus?: FocusBox[];
 }
 
 export default function SharedCreation() {
@@ -255,7 +251,9 @@ export default function SharedCreation() {
   const scale = duration / BASE_DURATION;
   const s = (n: number) => n * scale;
   const lines = creation.message.split(/\n\n|\n/).filter(Boolean);
-  const imageScale = 1 + (currentTime / duration) * 0.08;
+  const shots = computeShots(lines.length, creation.focus);
+  const cam = computeCamera(currentTime, duration, shots);
+  const camCss = cameraStyles(cam);
   const imageOpacity = getLayerOpacity(currentTime, 0, s(26), duration);
   const titleOpacity = getLayerOpacity(currentTime, s(2), s(11), s(13));
   const titleSlide = Math.max(0, 1 - Math.min(1, (currentTime - s(2)) / 1.5)) * 30;
@@ -271,10 +269,13 @@ export default function SharedCreation() {
     <div className="fixed inset-0 bg-[#0a0e1a] select-none" style={{ fontFamily: 'system-ui, Georgia, serif' }}>
       {/* Image */}
       <div className="absolute inset-0 overflow-hidden" style={{ opacity: imageOpacity * 0.45 }}>
-        <img src={creation.imageUrl} alt="" className="w-full h-full object-cover" style={{ transform: `scale(${imageScale})` }} />
+        <img src={creation.imageUrl} alt="" className="w-full h-full object-cover" style={{ transform: camCss.transform, transformOrigin: camCss.transformOrigin }} />
         <div className="absolute inset-0" style={{ background: 'linear-gradient(to top, #0a0e1a, rgba(10,14,26,0.4), transparent)' }} />
         <div className="absolute inset-0" style={{ background: 'linear-gradient(to right, rgba(10,14,26,0.6), transparent)' }} />
       </div>
+
+      {/* Spotlight — brightens the object the current line is about, dims the rest */}
+      <div className="absolute inset-0 pointer-events-none" style={{ background: camCss.spotlight, opacity: imageOpacity }} />
 
       {/* Title */}
       <div className="absolute bottom-[35%] left-[6%] right-[20%]" style={{ opacity: titleOpacity, transform: `translateY(${titleSlide}px)` }}>

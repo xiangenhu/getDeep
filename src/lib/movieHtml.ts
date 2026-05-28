@@ -2,6 +2,8 @@
 // the background image and every voice clip are embedded as base64 data URIs,
 // so the file plays with no server, framework, or network access.
 
+import type { FocusBox } from './types';
+
 export interface MovieHtmlPiece {
   kind: 'title' | 'line';
   text: string;
@@ -15,6 +17,7 @@ export interface MovieHtmlInput {
   duration: number;
   image: string; // base64 data URI
   pieces: MovieHtmlPiece[];
+  focus?: FocusBox[]; // one object box per message line — drives the cinematic camera
   link?: string;
   linkLabel?: string;
 }
@@ -36,6 +39,7 @@ export function renderMovieHtml(input: MovieHtmlInput): string {
   const data = safeJson({
     duration: input.duration,
     pieces: input.pieces,
+    focus: input.focus || [],
     link: input.link || null,
     linkLabel: input.linkLabel || null,
   });
@@ -55,6 +59,7 @@ export function renderMovieHtml(input: MovieHtmlInput): string {
   #bg img { width: 100%; height: 100%; object-fit: cover; transform-origin: center; }
   #bg .grad-b { position: absolute; inset: 0; background: linear-gradient(to top, #0a0e1a, rgba(10,14,26,.4) 50%, transparent); }
   #bg .grad-l { position: absolute; inset: 0; background: linear-gradient(to right, rgba(10,14,26,.6), transparent); }
+  #spot { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
   #title { position: absolute; left: 6%; right: 20%; bottom: 35%; opacity: 0;
            font-style: italic; font-weight: 300; line-height: 1.05; letter-spacing: -.01em;
            font-size: clamp(28px, 6vw, 72px); text-shadow: 0 2px 30px rgba(0,0,0,.5); }
@@ -80,6 +85,7 @@ export function renderMovieHtml(input: MovieHtmlInput): string {
 <body>
 <div id="stage">
   <div id="bg"><img id="bgimg" alt="" /><div class="grad-b"></div><div class="grad-l"></div></div>
+  <div id="spot"></div>
   <h1 id="title"></h1>
   <div id="lines"></div>
   <div id="note">&mdash; ${escapeHtml(input.formNote)}</div>
@@ -99,7 +105,42 @@ export function renderMovieHtml(input: MovieHtmlInput): string {
   var noteEl = document.getElementById('note');
   var ctaEl = document.getElementById('cta');
   var playBtn = document.getElementById('play');
+  var spot = document.getElementById('spot');
   var dur = M.duration;
+
+  // Cinematic camera + spotlight — mirrors src/lib/cinematics.ts. As each line
+  // appears, the camera pushes in on the object it is about and a spotlight
+  // brightens it while the rest of the frame dims.
+  function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
+  function lerp(a, b, p) { return a + (b - a) * p; }
+  function smooth(p) { return p <= 0 ? 0 : p >= 1 ? 1 : p * p * (3 - 2 * p); }
+  var WIDE = { cx: 0.5, cy: 0.5, zoom: 1.04, rx: 0.95, ry: 0.95, spot: 0 };
+  function validBox(b) { return b && isFinite(b.x) && isFinite(b.y) && isFinite(b.w) && isFinite(b.h) && b.w > 0 && b.h > 0; }
+  function boxToShot(b) {
+    var w = clamp(b.w, 0.05, 1), h = clamp(b.h, 0.05, 1);
+    var cx = clamp(b.x + w / 2, 0, 1), cy = clamp(b.y + h / 2, 0, 1);
+    var zoom = clamp(0.66 / Math.max(w, h), 1.12, 1.85);
+    return { cx: cx, cy: cy, zoom: zoom, rx: clamp(w * zoom * 0.85, 0.26, 0.6), ry: clamp(h * zoom * 0.85, 0.26, 0.62), spot: 1 };
+  }
+  var shots = [WIDE];
+  for (var si = 1; si < M.pieces.length; si++) {
+    var fb = M.focus && M.focus[si - 1];
+    shots.push(validBox(fb) ? boxToShot(fb) : WIDE);
+  }
+  var starts = M.pieces.map(function (p) { return p.start; });
+  function camera(t) {
+    var trans = 1.5 * (dur / 30);
+    var k = 0;
+    for (var i = 0; i < starts.length; i++) { if (t >= starts[i]) k = i; }
+    var prev = shots[Math.max(k - 1, 0)], cur = shots[k];
+    var p = smooth((t - starts[k]) / trans);
+    return {
+      cx: lerp(prev.cx, cur.cx, p), cy: lerp(prev.cy, cur.cy, p),
+      zoom: lerp(prev.zoom, cur.zoom, p) + (t / dur) * 0.05,
+      rx: lerp(prev.rx, cur.rx, p), ry: lerp(prev.ry, cur.ry, p),
+      spot: lerp(prev.spot, cur.spot, p)
+    };
+  }
 
   var audios = [];
   var lineEls = [];
@@ -143,8 +184,14 @@ export function renderMovieHtml(input: MovieHtmlInput): string {
       else { reset(); }
     }
 
+    var cam = camera(t);
     bg.style.opacity = String(fade(0, t, 1.5) * 0.45);
-    bgimg.style.transform = 'scale(' + (1 + (t / dur) * 0.08) + ')';
+    bgimg.style.transform = 'scale(' + cam.zoom.toFixed(3) + ')';
+    bgimg.style.transformOrigin = (cam.cx * 100).toFixed(2) + '% ' + (cam.cy * 100).toFixed(2) + '%';
+    spot.style.opacity = String(fade(0, t, 1.5));
+    spot.style.background = 'radial-gradient(ellipse ' + (cam.rx * 100).toFixed(1) + '% ' + (cam.ry * 100).toFixed(1) +
+      '% at ' + (cam.cx * 100).toFixed(1) + '% ' + (cam.cy * 100).toFixed(1) +
+      '%, rgba(255,255,255,' + (0.12 * cam.spot).toFixed(3) + ') 0%, rgba(255,255,255,0) 42%, rgba(10,14,26,0) 58%, rgba(10,14,26,' + (0.6 * cam.spot).toFixed(3) + ') 100%)';
 
     var li = 0;
     M.pieces.forEach(function (p, i) {

@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { useAppStore } from '@/store/useAppStore';
 import { useI18n } from './I18nProvider';
+import { BASE_DURATION, segStartTimes, computeShots, computeCamera, cameraStyles } from '@/lib/cinematics';
 
-const BASE_DURATION = 30;
 const DURATION_OPTIONS = [30, 45, 60];
 
 function getLayerOpacity(time: number, fadeIn: number, holdUntil: number, fadeOut: number): number {
@@ -13,12 +13,6 @@ function getLayerOpacity(time: number, fadeIn: number, holdUntil: number, fadeOu
   if (time <= holdUntil) return 1;
   if (time <= fadeOut) return 1 - (time - holdUntil) / (fadeOut - holdUntil);
   return 0;
-}
-
-// The on-screen appearance time of each piece (matches the text fade-in cues)
-function segStartTimes(dur: number, count: number): number[] {
-  const sc = dur / BASE_DURATION;
-  return Array.from({ length: count }, (_, i) => (i === 0 ? 2 : 9 + (i - 1) * 2.2) * sc);
 }
 
 function QRCode({ url }: { url: string }) {
@@ -281,6 +275,7 @@ export default function CinematicPresentation() {
           duration,
           tone: config.voice === 'custom' ? '' : config.tone,
           customVoice: config.voice === 'custom' ? customVoice : undefined,
+          focus: content.focus,
           email: user?.email || 'anonymous',
         }),
       });
@@ -303,7 +298,9 @@ export default function CinematicPresentation() {
   const lines = content.message.split(/\n\n|\n/).filter(Boolean);
   const scale = duration / BASE_DURATION;
   const s = (n: number) => n * scale;
-  const imageScale = 1 + (currentTime / duration) * 0.08;
+  const shots = computeShots(lines.length, content.focus);
+  const cam = computeCamera(currentTime, duration, shots);
+  const camCss = cameraStyles(cam);
   const imageOpacity = getLayerOpacity(currentTime, 0, s(26), duration);
   const titleOpacity = getLayerOpacity(currentTime, s(2), s(11), s(13));
   const titleSlide = Math.max(0, 1 - Math.min(1, (currentTime - s(2)) / 1.5)) * 30;
@@ -326,11 +323,14 @@ export default function CinematicPresentation() {
           src={image.publicUrl}
           alt=""
           className="w-full h-full object-cover"
-          style={{ transform: `scale(${imageScale})`, transformOrigin: 'center center' }}
+          style={{ transform: camCss.transform, transformOrigin: camCss.transformOrigin }}
         />
         <div className="absolute inset-0 bg-gradient-to-t from-[#0a0e1a] via-[#0a0e1a]/40 to-transparent" />
         <div className="absolute inset-0 bg-gradient-to-r from-[#0a0e1a]/60 to-transparent" />
       </div>
+
+      {/* Spotlight — brightens the object the current line is about, dims the rest */}
+      <div className="absolute inset-0 pointer-events-none" style={{ background: camCss.spotlight, opacity: imageOpacity }} />
 
       {/* Title layer */}
       <div

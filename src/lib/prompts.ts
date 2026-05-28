@@ -143,8 +143,24 @@ Respond ONLY with valid JSON, no markdown fences, no preamble:
 {
   "title": "a short suggestive phrase, max 12 words — not a literal description, but a name for what the message carries",
   "message": "the message itself. Length should fit the form implied by the context (a mantra is short; a sermon fragment is longer; a journal entry is medium). Typical range 25-220 words. Use paragraph breaks if natural.",
-  "form_note": "one short clause naming the form chosen, e.g., 'as a brief toast', 'as a haiku', 'as a journal page', 'as four lines for a card'."
+  "form_note": "one short clause naming the form chosen, e.g., 'as a brief toast', 'as a haiku', 'as a journal page', 'as four lines for a card'.",
+  "focus": [ { "label": "the object", "x": 0.0, "y": 0.0, "w": 0.0, "h": 0.0 } ]
 }
+
+FOCUS (cinematic camera)
+========================
+The message is played as a short movie over the image: as each line is spoken, the
+"camera" pushes in on — and spotlights — the AREA of the image that line draws attention to.
+We only need the LOCATION to light up; the region does NOT need to tightly trace an object.
+Provide "focus": an array of regions, ONE PER LINE of your message, in the SAME ORDER as the
+lines (a line = a run of text separated by a line break or blank line).
+- x, y, w, h are fractions of the image (0..1), origin at the TOP-LEFT corner. x,y is the
+  region's top-left; w,h are its width and height. Center the region on what the line is
+  about; a comfortably generous region reads better than a too-tight one.
+- "label" is a 1-3 word name of what is there (e.g., "her hands", "the horizon").
+- Vary the regions across lines so the camera moves around the image. For an abstract line
+  with no clear subject, choose the most evocative area (it may be large).
+- The number of focus entries MUST equal the number of message lines.
 
 RULES
 =====

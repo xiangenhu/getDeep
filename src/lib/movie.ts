@@ -3,7 +3,7 @@ import { generateContent } from './anthropic';
 import { buildTTSParams, synthesizeSpeech } from './tts';
 import { downloadAsBuffer, saveBuffer, saveJSON, loadJSON, listSubfolders } from './gcs';
 import { renderMovieHtml, type MovieHtmlPiece } from './movieHtml';
-import type { GenerationConfig } from './types';
+import type { GenerationConfig, FocusBox } from './types';
 
 export const POOL_SIZE = 5;
 const BASE_DURATION = 30;
@@ -32,6 +32,7 @@ export interface MovieData {
   message: string;
   form_note: string;
   segments: string[]; // [title, ...message lines] — one voice clip per segment
+  focus: FocusBox[]; // one object box per message line — drives the cinematic camera
   // timing
   duration: number;
   segStartTimes: number[];
@@ -135,6 +136,7 @@ export async function bakeMovie(input: MovieInput): Promise<MovieData> {
     message: content.message,
     form_note: content.form_note,
     segments,
+    focus: content.focus || [],
     duration: input.duration,
     segStartTimes: starts,
     voiceFiles,
@@ -164,6 +166,7 @@ export async function bakeMovie(input: MovieInput): Promise<MovieData> {
     duration: input.duration,
     image: `data:${input.mediaType};base64,${imageBuffer.toString('base64')}`,
     pieces,
+    focus: content.focus || [],
     link: input.link,
     linkLabel: input.linkLabel,
   });

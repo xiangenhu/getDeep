@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "kill": "fuser -k 3000/tcp 2>/dev/null; echo 'Port 3000 cleared'"
+    "kill": "fuser -k 3000/tcp 2>/dev/null; pkill -9 -f 'next build' 2>/dev/null; pkill -9 -f '.next/build/postcss' 2>/dev/null; rm -f .next/lock; echo 'Cleared: port 3000 + any hung next build + .next/lock'"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.99.0",
