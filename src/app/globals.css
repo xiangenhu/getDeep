@@ -1,0 +1,169 @@
+@import "tailwindcss";
+
+/* ── Dark theme (default) ── */
+:root, [data-theme="dark"] {
+  --paper: #121318;
+  --paper-deep: #1a1b22;
+  --paper-shadow: #0a0b0e;
+  --ink: #e8e6e1;
+  --ink-soft: #a09a90;
+  --ink-faint: #6b655c;
+  --vermillion: #d05a3a;
+  --vermillion-deep: #e87055;
+  --rule: #2a2b33;
+  --highlight: rgba(208, 90, 58, 0.1);
+}
+
+/* ── Classic theme (cream/paper) ── */
+[data-theme="classic"] {
+  --paper: #f3ede0;
+  --paper-deep: #e8e0cf;
+  --paper-shadow: #d8cfbb;
+  --ink: #1a1714;
+  --ink-soft: #4a423a;
+  --ink-faint: #8a7f6f;
+  --vermillion: #a8472a;
+  --vermillion-deep: #7d3520;
+  --rule: #d0c6b1;
+  --highlight: rgba(168, 71, 42, 0.08);
+}
+
+/* ── Delight theme (vibrant) ── */
+[data-theme="delight"] {
+  --paper: #0f1729;
+  --paper-deep: #162040;
+  --paper-shadow: #0a0f1e;
+  --ink: #f0eee8;
+  --ink-soft: #b0a8d0;
+  --ink-faint: #7068a0;
+  --vermillion: #f07048;
+  --vermillion-deep: #ff9070;
+  --rule: #2a2850;
+  --highlight: rgba(240, 112, 72, 0.12);
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-paper-deep: var(--paper-deep);
+  --color-paper-shadow: var(--paper-shadow);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-ink-faint: var(--ink-faint);
+  --color-vermillion: var(--vermillion);
+  --color-vermillion-deep: var(--vermillion-deep);
+  --color-rule: var(--rule);
+  --color-highlight: var(--highlight);
+  --font-serif: var(--font-fraunces);
+  --font-mono: var(--font-jetbrains);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html {
+  scroll-behavior: smooth;
+}
+
+html, body {
+  background: var(--paper);
+  color: var(--ink);
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+/* Texture overlay — adapts to theme */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.15;
+  z-index: 0;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0.12 0'/></filter><rect width='200' height='200' filter='url(%23n)'/></svg>");
+}
+
+[data-theme="classic"] body::before {
+  opacity: 0.3;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.1  0 0 0 0 0.09  0 0 0 0 0.08  0 0 0 0.18 0'/></filter><rect width='200' height='200' filter='url(%23n)'/></svg>");
+}
+
+/* Animations */
+@keyframes layerIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes breathe {
+  0%, 100% { transform: scale(0.6); opacity: 0.4; }
+  50% { transform: scale(1.1); opacity: 1; }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes gentlePulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.7; }
+}
+
+@keyframes floatGlowA {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(40px, -50px) scale(1.15); }
+}
+
+@keyframes floatGlowB {
+  0%, 100% { transform: translate(0, 0) scale(1.1); }
+  50% { transform: translate(-50px, 40px) scale(0.95); }
+}
+
+@keyframes floatGlowC {
+  0%, 100% { transform: translate(0, 0) scale(0.9); }
+  50% { transform: translate(30px, 30px) scale(1.1); }
+}
+
+@keyframes riseIn {
+  from { opacity: 0; transform: translateY(28px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Selection */
+::selection {
+  background: var(--vermillion);
+  color: var(--paper);
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--rule);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover { background: var(--ink-faint); }
+
+/* Focus ring */
+:focus-visible {
+  outline: 2px solid var(--vermillion);
+  outline-offset: 2px;
+}
+
+/* Image shadow utility */
+.img-shadow {
+  box-shadow:
+    0 1px 0 var(--paper-shadow),
+    0 20px 40px -16px rgba(0, 0, 0, 0.3),
+    0 8px 16px -8px rgba(0, 0, 0, 0.18);
+}
+
+/* Smooth transition for images */
+img {
+  transition: opacity 0.4s ease;
+}

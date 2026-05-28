@@ -1,0 +1,32 @@
+# Dependencies & build artifacts (rebuilt inside the image)
+node_modules
+.next
+out
+build
+coverage
+
+# Secrets — MUST NOT be copied into the image
+.env
+.env.*
+!.env.example
+src/gcs-key.json
+**/gcs-key.json
+*-key.json
+*.pem
+
+# VCS & tooling
+.git
+.gitignore
+.vscode
+.idea
+.DS_Store
+
+# Docker
+Dockerfile
+.dockerignore
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*

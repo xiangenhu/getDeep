@@ -1,0 +1,30 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { suggestConfig } from '@/lib/anthropic';
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const { description, background, goal } = body as {
+      description: string;
+      background?: string;
+      goal?: string;
+    };
+
+    if (!description) {
+      return NextResponse.json(
+        { error: 'Missing description' },
+        { status: 400 }
+      );
+    }
+
+    const suggestion = await suggestConfig(description, background, goal);
+
+    return NextResponse.json(suggestion);
+  } catch (err) {
+    console.error('Suggest error:', err);
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Suggestion failed' },
+      { status: 500 }
+    );
+  }
+}

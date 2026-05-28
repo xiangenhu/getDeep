@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Subtext — meaning beneath the image</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,300;1,9..144,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #f3ede0;
+    --paper-deep: #e8e0cf;
+    --paper-shadow: #d8cfbb;
+    --ink: #1a1714;
+    --ink-soft: #4a423a;
+    --ink-faint: #8a7f6f;
+    --vermillion: #a8472a;
+    --vermillion-deep: #7d3520;
+    --rule: #d0c6b1;
+    --highlight: rgba(168, 71, 42, 0.08);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'Fraunces', serif;
+    font-weight: 400;
+    line-height: 1.6;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Subtle paper texture via SVG noise */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.35;
+    z-index: 0;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.1  0 0 0 0 0.09  0 0 0 0 0.08  0 0 0 0.18 0'/></filter><rect width='200' height='200' filter='url(%23n)'/></svg>");
+    mix-blend-mode: multiply;
+  }
+
+  .wrap {
+    position: relative;
+    z-index: 1;
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 56px 48px 80px;
+  }
+
+  /* ============ HEADER ============ */
+  header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    padding-bottom: 28px;
+    border-bottom: 1px solid var(--rule);
+    margin-bottom: 56px;
+  }
+
+  .brand {
+    font-family: 'Fraunces', serif;
+    font-weight: 300;
+    font-size: 38px;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    font-variation-settings: "opsz" 144;
+  }
+  .brand em {
+    font-style: italic;
+    color: var(--vermillion);
+    font-weight: 400;
+  }
+  .brand-mark {
+    display: inline-block;
+    color: var(--vermillion);
+    font-style: italic;
+    margin-right: 2px;
+    transform: translateY(-2px);
+  }
+
+  .meta {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.16em;
+    color: var(--ink-faint);
+    text-align: right;
+    line-height: 1.7;
+  }
+  .meta span { color: var(--vermillion); }
+
+  /* ============ EMPTY STATE ============ */
+  .empty {
+    display: grid;
+    grid-template-columns: 1.05fr 1fr;
+    gap: 64px;
+    align-items: center;
+    min-height: 60vh;
+  }
+
+  .invitation {
+    max-width: 480px;
+  }
+
+  .eyebrow {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.22em;
+    color: var(--vermillion);
+    margin-bottom: 28px;
+  }
+  .eyebrow::before {
+    content: '— ';
+    color: var(--ink-faint);
+  }
+
+  h1.lede {
+    font-family: 'Fraunces', serif;
+    font-weight: 300;
+    font-size: clamp(40px, 5.5vw, 68px);
+    line-height: 1.02;
+    letter-spacing: -0.025em;
+    margin-bottom: 28px;
+    font-variation-settings: "opsz" 144;
+  }
+  h1.lede em {
+    font-style: italic;
+    font-weight: 400;
+    color: var(--vermillion);
+  }
+
+  .lede-sub {
+    font-size: 17px;
+    color: var(--ink-soft);
+    font-style: italic;
+    font-weight: 300;
+    max-width: 420px;
+    line-height: 1.55;
+  }
+
+  /* Drop zone */
+  .drop {
+    position: relative;
+    aspect-ratio: 4 / 5;
+    border: 1px dashed var(--ink-faint);
+    background: rgba(255, 252, 245, 0.4);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    text-align: center;
+    padding: 32px;
+  }
+  .drop:hover, .drop.drag {
+    border-color: var(--vermillion);
+    background: var(--highlight);
+  }
+  .drop.drag { border-style: solid; }
+
+  .drop-icon {
+    width: 56px;
+    height: 56px;
+    margin-bottom: 24px;
+    opacity: 0.5;
+    transition: opacity 0.3s;
+  }
+  .drop:hover .drop-icon { opacity: 0.85; }
+
+  .drop-prompt {
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-weight: 300;
+    font-size: 22px;
+    color: var(--ink-soft);
+    margin-bottom: 10px;
+    line-height: 1.3;
+  }
+  .drop-hint {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.18em;
+    color: var(--ink-faint);
+  }
+
+  #file-input { display: none; }
+
+  /* ============ READING STATE ============ */
+  .reading {
+    display: none;
+    grid-template-columns: 0.85fr 1fr;
+    gap: 72px;
+    align-items: flex-start;
+  }
+  .reading.visible { display: grid; }
+
+  .image-frame {
+    position: sticky;
+    top: 40px;
+  }
+  .image-frame img {
+    width: 100%;
+    display: block;
+    box-shadow:
+      0 1px 0 var(--paper-shadow),
+      0 24px 48px -20px rgba(26, 23, 20, 0.25),
+      0 8px 16px -8px rgba(26, 23, 20, 0.15);
+  }
+  .image-caption {
+    margin-top: 18px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.18em;
+    color: var(--ink-faint);
+    display: flex;
+    justify-content: space-between;
+  }
+  .image-caption a {
+    color: var(--vermillion);
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .image-caption a:hover { text-decoration: underline; }
+
+  /* Readings */
+  .readings { padding-top: 4px; }
+
+  .reading-eyebrow {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.22em;
+    color: var(--vermillion);
+    margin-bottom: 18px;
+  }
+
+  .reading-title {
+    font-family: 'Fraunces', serif;
+    font-weight: 300;
+    font-style: italic;
+    font-size: 30px;
+    line-height: 1.15;
+    letter-spacing: -0.015em;
+    color: var(--ink);
+    margin-bottom: 44px;
+    font-variation-settings: "opsz" 144;
+  }
+
+  .layer {
+    display: grid;
+    grid-template-columns: 64px 1fr;
+    gap: 4px;
+    padding: 28px 0;
+    border-top: 1px solid var(--rule);
+    opacity: 0;
+    transform: translateY(8px);
+    animation: layerIn 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+  }
+  .layer:last-child { border-bottom: 1px solid var(--rule); }
+
+  .layer:nth-child(1) { animation-delay: 0.1s; }
+  .layer:nth-child(2) { animation-delay: 0.5s; }
+  .layer:nth-child(3) { animation-delay: 0.9s; }
+  .layer:nth-child(4) { animation-delay: 1.3s; }
+
+  @keyframes layerIn {
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .layer-num {
+    font-family: 'Fraunces', serif;
+    font-weight: 300;
+    font-style: italic;
+    font-size: 26px;
+    color: var(--vermillion);
+    line-height: 1;
+    padding-top: 4px;
+    font-variation-settings: "opsz" 144;
+  }
+
+  .layer-body { padding-right: 8px; }
+
+  .layer-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.22em;
+    color: var(--ink-faint);
+    margin-bottom: 14px;
+  }
+
+  .layer-text {
+    font-family: 'Fraunces', serif;
+    font-weight: 400;
+    font-size: 18.5px;
+    line-height: 1.55;
+    color: var(--ink);
+    font-variation-settings: "opsz" 24;
+  }
+
+  .layer.deep .layer-text {
+    font-size: 19.5px;
+    font-style: italic;
+    font-weight: 300;
+    color: var(--ink-soft);
+  }
+
+  .layer.message .layer-text {
+    font-size: 22px;
+    font-weight: 300;
+    font-style: italic;
+    color: var(--vermillion-deep);
+    font-variation-settings: "opsz" 144;
+    line-height: 1.4;
+  }
+
+  /* ============ LOADING ============ */
+  .loading {
+    display: none;
+    text-align: center;
+    padding: 80px 20px;
+    flex-direction: column;
+    align-items: center;
+    gap: 28px;
+  }
+  .loading.visible { display: flex; }
+
+  .breathing {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--vermillion);
+    animation: breathe 1.6s ease-in-out infinite;
+  }
+  @keyframes breathe {
+    0%, 100% { transform: scale(0.6); opacity: 0.4; }
+    50% { transform: scale(1.1); opacity: 1; }
+  }
+
+  .loading-text {
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-weight: 300;
+    font-size: 22px;
+    color: var(--ink-soft);
+  }
+
+  .loading-sub {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.22em;
+    color: var(--ink-faint);
+  }
+
+  /* ============ ERROR ============ */
+  .error {
+    display: none;
+    padding: 24px 28px;
+    border-left: 3px solid var(--vermillion);
+    background: var(--highlight);
+    font-style: italic;
+    color: var(--ink-soft);
+    margin-top: 32px;
+  }
+  .error.visible { display: block; }
+  .error code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    font-style: normal;
+    background: rgba(0,0,0,0.04);
+    padding: 1px 6px;
+  }
+
+  /* ============ FOOTER ============ */
+  footer {
+    margin-top: 96px;
+    padding-top: 32px;
+    border-top: 1px solid var(--rule);
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.18em;
+    color: var(--ink-faint);
+  }
+  footer em {
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-size: 14px;
+    font-weight: 300;
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--ink-soft);
+  }
+
+  /* ============ RESPONSIVE ============ */
+  @media (max-width: 860px) {
+    .wrap { padding: 32px 24px 56px; }
+    header { flex-direction: column; align-items: flex-start; gap: 14px; }
+    .meta { text-align: left; }
+    .empty { grid-template-columns: 1fr; gap: 40px; }
+    .reading.visible { grid-template-columns: 1fr; gap: 40px; }
+    .image-frame { position: static; }
+    .reading-title { font-size: 24px; margin-bottom: 32px; }
+    .layer { grid-template-columns: 44px 1fr; padding: 22px 0; }
+    .layer-text { font-size: 17px; }
+    .layer.deep .layer-text { font-size: 17.5px; }
+    .layer.message .layer-text { font-size: 19px; }
+    footer { flex-direction: column; gap: 14px; align-items: flex-start; }
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+
+  <header>
+    <div class="brand"><span class="brand-mark">⊹</span> <em>Subtext</em></div>
+    <div class="meta">
+      Meaning beneath the image<br>
+      <span>v.01</span> &nbsp; observe → symbol → reflect → speak
+    </div>
+  </header>
+
+  <!-- EMPTY STATE -->
+  <section class="empty" id="empty">
+    <div class="invitation">
+      <div class="eyebrow">An interpretive instrument</div>
+      <h1 class="lede">Every picture <em>holds</em> something it did not intend to say.</h1>
+      <p class="lede-sub">Offer an image. Receive four readings — what is seen, what is symbolized, what is reflected, and what is whispered.</p>
+    </div>
+
+    <label class="drop" id="drop" for="file-input">
+      <svg class="drop-icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.2">
+        <rect x="6" y="10" width="52" height="44" rx="1"/>
+        <circle cx="22" cy="24" r="4"/>
+        <path d="M6 46 L22 32 L36 44 L48 34 L58 44"/>
+      </svg>
+      <div class="drop-prompt">Offer an image</div>
+      <div class="drop-hint">drag & drop · or click to browse</div>
+      <input type="file" id="file-input" accept="image/jpeg,image/png,image/webp,image/gif">
+    </label>
+  </section>
+
+  <!-- LOADING -->
+  <section class="loading" id="loading">
+    <div class="breathing"></div>
+    <div class="loading-text">Looking beneath the surface…</div>
+    <div class="loading-sub">Reading the image in four layers</div>
+  </section>
+
+  <!-- READING STATE -->
+  <section class="reading" id="reading">
+    <div class="image-frame">
+      <img id="preview" alt="Submitted image">
+      <div class="image-caption">
+        <span id="img-meta">—</span>
+        <a id="reset">↺ Offer another</a>
+      </div>
+    </div>
+
+    <div class="readings">
+      <div class="reading-eyebrow">A reading</div>
+      <h2 class="reading-title" id="reading-title">What this image carries beyond itself.</h2>
+
+      <div class="layer" id="layer-1">
+        <div class="layer-num">I.</div>
+        <div class="layer-body">
+          <div class="layer-label">Observation · what is seen</div>
+          <div class="layer-text" id="text-observation"></div>
+        </div>
+      </div>
+
+      <div class="layer" id="layer-2">
+        <div class="layer-num">II.</div>
+        <div class="layer-body">
+          <div class="layer-label">Symbol · what it evokes</div>
+          <div class="layer-text" id="text-symbol"></div>
+        </div>
+      </div>
+
+      <div class="layer deep" id="layer-3">
+        <div class="layer-num">III.</div>
+        <div class="layer-body">
+          <div class="layer-label">Reflection · what it reveals</div>
+          <div class="layer-text" id="text-reflection"></div>
+        </div>
+      </div>
+
+      <div class="layer message" id="layer-4">
+        <div class="layer-num">IV.</div>
+        <div class="layer-body">
+          <div class="layer-label">Message · what it whispers</div>
+          <div class="layer-text" id="text-message"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="error" id="error"></div>
+
+  <footer>
+    <span>Subtext · interpretive instrument · single-file</span>
+    <em>"In every plain observation, a subtler word."</em>
+  </footer>
+
+</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const empty   = $('empty');
+  const loading = $('loading');
+  const reading = $('reading');
+  const drop    = $('drop');
+  const input   = $('file-input');
+  const preview = $('preview');
+  const errBox  = $('error');
+
+  // ---------- Drag & Drop ----------
+  ['dragenter','dragover'].forEach(ev =>
+    drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('drag'); })
+  );
+  ['dragleave','drop'].forEach(ev =>
+    drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('drag'); })
+  );
+  drop.addEventListener('drop', e => {
+    const f = e.dataTransfer.files?.[0];
+    if (f) handleFile(f);
+  });
+  input.addEventListener('change', e => {
+    const f = e.target.files?.[0];
+    if (f) handleFile(f);
+  });
+
+  $('reset').addEventListener('click', () => {
+    reading.classList.remove('visible');
+    empty.style.display = 'grid';
+    errBox.classList.remove('visible');
+    input.value = '';
+  });
+
+  // ---------- File handling ----------
+  function handleFile(file) {
+    if (!file.type.startsWith('image/')) {
+      showError('That does not appear to be an image. Try a JPEG, PNG, or WEBP.');
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      showError('That image is larger than 8MB. Please offer something smaller.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = reader.result;
+      const base64 = dataUrl.split(',')[1];
+      const mediaType = file.type;
+
+      preview.src = dataUrl;
+      $('img-meta').textContent = `${file.name} · ${(file.size/1024).toFixed(0)} kb`;
+
+      empty.style.display = 'none';
+      reading.classList.remove('visible');
+      errBox.classList.remove('visible');
+      loading.classList.add('visible');
+
+      interpret(base64, mediaType).then(displayReading).catch(handleErr);
+    };
+    reader.onerror = () => showError('Could not read that file.');
+    reader.readAsDataURL(file);
+  }
+
+  // ---------- Claude API call ----------
+  async function interpret(base64, mediaType) {
+    const systemPrompt =
+      "You are a contemplative reader of images. Given any image, return four layered readings, each brief and considered. " +
+      "Respond ONLY with valid JSON, no markdown fences, no preamble. " +
+      "Schema:\n" +
+      "{\n" +
+      '  "title": "one short, suggestive line — not a description, but a phrase that names what the image carries (max 12 words)",\n' +
+      '  "observation": "1-2 sentences: what is literally there — composition, light, gesture, color, subject",\n' +
+      '  "symbol": "1-2 sentences: what the image evokes symbolically or metaphorically",\n' +
+      '  "reflection": "2-3 sentences: a philosophical, psychological, or aesthetic insight drawn from the image. Honest, specific, not saccharine. Avoid clichés like \'life is a journey\'",\n' +
+      '  "message": "ONE sentence: a quiet message or question the image offers the viewer — like a line from a poem"\n' +
+      "}\n" +
+      "Use precise, restrained prose. Never hedge with 'perhaps' or 'maybe' more than once total. Do not summarize the image; interpret it.";
+
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "claude-sonnet-4-20250514",
+        max_tokens: 1000,
+        system: systemPrompt,
+        messages: [{
+          role: "user",
+          content: [
+            { type: "image", source: { type: "base64", media_type: mediaType, data: base64 } },
+            { type: "text", text: "Read this image. Return only the JSON described in the system prompt." }
+          ]
+        }]
+      })
+    });
+
+    if (!res.ok) {
+      const t = await res.text();
+      throw new Error(`API ${res.status}: ${t.slice(0,200)}`);
+    }
+
+    const data = await res.json();
+    const text = (data.content || [])
+      .filter(b => b.type === 'text')
+      .map(b => b.text)
+      .join('')
+      .trim();
+
+    const cleaned = text.replace(/^```(?:json)?/i, '').replace(/```$/,'').trim();
+    return JSON.parse(cleaned);
+  }
+
+  // ---------- Display ----------
+  function displayReading(r) {
+    loading.classList.remove('visible');
+    reading.classList.add('visible');
+
+    $('reading-title').textContent = r.title || 'What this image carries beyond itself.';
+    $('text-observation').textContent = r.observation || '';
+    $('text-symbol').textContent      = r.symbol      || '';
+    $('text-reflection').textContent  = r.reflection  || '';
+    $('text-message').textContent     = r.message     || '';
+
+    // Reset animations by reflowing
+    ['layer-1','layer-2','layer-3','layer-4'].forEach(id => {
+      const el = $(id);
+      el.style.animation = 'none';
+      el.offsetHeight; // reflow
+      el.style.animation = '';
+    });
+  }
+
+  function handleErr(e) {
+    loading.classList.remove('visible');
+    empty.style.display = 'grid';
+    console.error(e);
+    showError(`Could not read the image. <code>${(e && e.message) || e}</code>`);
+  }
+
+  function showError(msg) {
+    errBox.innerHTML = msg;
+    errBox.classList.add('visible');
+  }
+</script>
+
+</body>
+</html>

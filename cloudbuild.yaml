@@ -1,0 +1,57 @@
+# Build, push, and deploy Subtext to Cloud Run.
+#
+#   gcloud builds submit --config cloudbuild.yaml \
+#     --substitutions=_REGION=us-central1,_REPO=subtext,_APP_URL=https://your.domain
+#
+# See deploy prerequisites (Artifact Registry repo + Secret Manager secrets +
+# IAM bindings) in the deploy notes.
+
+substitutions:
+  _REGION: us-central1
+  _REPO: subtext
+  _SERVICE: subtext
+  _OAUTH_PROXY_URL: https://oauth.xiangenhu.info
+  _APP_URL: https://CHANGE_ME
+
+steps:
+  # Build — NEXT_PUBLIC_* must be present at build time (inlined into the bundle).
+  - id: build
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - --build-arg
+      - NEXT_PUBLIC_OAUTH_PROXY_URL=${_OAUTH_PROXY_URL}
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/${_SERVICE}:${BUILD_ID}
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/${_SERVICE}:latest
+      - .
+
+  # Push both tags to Artifact Registry.
+  - id: push
+    name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - --all-tags
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/${_SERVICE}
+
+  # Deploy. The GCS key is mounted as a FILE from Secret Manager and pointed to
+  # by GCS_KEY_FILE, so getSignedUrl() keeps working as-is. API keys / JWT come
+  # in as env-var secrets. PORT is owned by Cloud Run — do not set it here.
+  - id: deploy
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - ${_SERVICE}
+      - --image=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/${_SERVICE}:${BUILD_ID}
+      - --region=${_REGION}
+      - --platform=managed
+      - --allow-unauthenticated
+      - --port=8080
+      - --set-secrets=/secrets/gcs-key.json=gcs-key:latest,ANTHROPIC_API_KEY=anthropic-key:latest,OPENAI_API_KEY=openai-key:latest,JWT_SECRET=jwt-secret:latest
+      - --set-env-vars=^@^GCS_KEY_FILE=/secrets/gcs-key.json@GCS_BUCKET_NAME=thesubtext@GCS_PROJECT_ID=socraticplaygroun@OAUTH_PROXY_URL=${_OAUTH_PROXY_URL}@NEXT_PUBLIC_OAUTH_PROXY_URL=${_OAUTH_PROXY_URL}@APP_URL=${_APP_URL}@SUPER_ADMIN_EMAILS=xiangenhu@gmail.com
+
+options:
+  logging: CLOUD_LOGGING_ONLY

@@ -1,0 +1,27 @@
+# Controls what `gcloud builds submit` uploads as build context.
+# (When this file exists, gcloud stops auto-importing .gitignore.)
+
+.git
+.gitignore
+
+# Rebuilt inside the image
+node_modules
+.next
+out
+build
+coverage
+
+# Secrets — never upload to Cloud Build
+.env
+.env.*
+!.env.example
+src/gcs-key.json
+**/gcs-key.json
+*-key.json
+*.pem
+
+# Logs / cruft
+npm-debug.log*
+yarn-debug.log*
+.pnpm-debug.log*
+.DS_Store

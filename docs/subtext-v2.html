@@ -1,0 +1,1090 @@
+look at <!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Subtext v.02 — tuned readings of any image</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,300;1,9..144,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #f3ede0;
+    --paper-deep: #e8e0cf;
+    --paper-shadow: #d8cfbb;
+    --ink: #1a1714;
+    --ink-soft: #4a423a;
+    --ink-faint: #8a7f6f;
+    --vermillion: #a8472a;
+    --vermillion-deep: #7d3520;
+    --rule: #d0c6b1;
+    --highlight: rgba(168, 71, 42, 0.08);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'Fraunces', serif;
+    font-weight: 400;
+    line-height: 1.6;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.35;
+    z-index: 0;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.1  0 0 0 0 0.09  0 0 0 0 0.08  0 0 0 0.18 0'/></filter><rect width='200' height='200' filter='url(%23n)'/></svg>");
+    mix-blend-mode: multiply;
+  }
+
+  .wrap {
+    position: relative;
+    z-index: 1;
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 56px 48px 80px;
+  }
+
+  /* ============ HEADER ============ */
+  header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    padding-bottom: 28px;
+    border-bottom: 1px solid var(--rule);
+    margin-bottom: 56px;
+  }
+  .brand {
+    font-family: 'Fraunces', serif;
+    font-weight: 300;
+    font-size: 38px;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    font-variation-settings: "opsz" 144;
+  }
+  .brand em {
+    font-style: italic;
+    color: var(--vermillion);
+    font-weight: 400;
+  }
+  .brand-mark {
+    display: inline-block;
+    color: var(--vermillion);
+    font-style: italic;
+    margin-right: 2px;
+    transform: translateY(-2px);
+  }
+  .meta {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.16em;
+    color: var(--ink-faint);
+    text-align: right;
+    line-height: 1.7;
+  }
+  .meta span { color: var(--vermillion); }
+
+  /* ============ WORKSPACE ============ */
+  .workspace {
+    display: grid;
+    grid-template-columns: 0.85fr 1fr;
+    gap: 64px;
+    align-items: start;
+  }
+
+  /* Image column */
+  .image-column {
+    position: sticky;
+    top: 32px;
+  }
+
+  .drop {
+    position: relative;
+    aspect-ratio: 4 / 5;
+    border: 1px dashed var(--ink-faint);
+    background: rgba(255, 252, 245, 0.4);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    text-align: center;
+    padding: 32px;
+    overflow: hidden;
+  }
+  .drop:hover, .drop.drag {
+    border-color: var(--vermillion);
+    background: var(--highlight);
+  }
+  .drop.drag { border-style: solid; }
+  .drop.has-image {
+    border: none;
+    padding: 0;
+    aspect-ratio: auto;
+    background: transparent;
+    cursor: default;
+  }
+  .drop.has-image:hover { border: none; background: transparent; }
+
+  .drop-content { display: flex; flex-direction: column; align-items: center; }
+  .drop.has-image .drop-content { display: none; }
+
+  .drop-icon {
+    width: 56px;
+    height: 56px;
+    margin-bottom: 24px;
+    opacity: 0.5;
+    transition: opacity 0.3s;
+  }
+  .drop:hover .drop-icon { opacity: 0.85; }
+  .drop-prompt {
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-weight: 300;
+    font-size: 22px;
+    color: var(--ink-soft);
+    margin-bottom: 10px;
+    line-height: 1.3;
+  }
+  .drop-hint {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.18em;
+    color: var(--ink-faint);
+  }
+
+  #preview {
+    width: 100%;
+    display: none;
+    box-shadow:
+      0 1px 0 var(--paper-shadow),
+      0 24px 48px -20px rgba(26, 23, 20, 0.25),
+      0 8px 16px -8px rgba(26, 23, 20, 0.15);
+  }
+  .drop.has-image #preview { display: block; }
+
+  #file-input { display: none; }
+
+  .image-caption {
+    margin-top: 18px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.18em;
+    color: var(--ink-faint);
+    display: none;
+    justify-content: space-between;
+  }
+  .image-caption.visible { display: flex; }
+  .image-caption a {
+    color: var(--vermillion);
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .image-caption a:hover { text-decoration: underline; }
+
+  /* Controls column */
+  .controls {
+    display: flex;
+    flex-direction: column;
+    gap: 32px;
+  }
+
+  .control-group { display: flex; flex-direction: column; gap: 10px; }
+
+  .control-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.22em;
+    color: var(--vermillion);
+  }
+  .control-label::before { content: '— '; color: var(--ink-faint); }
+
+  .control-sub-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.18em;
+    color: var(--ink-faint);
+    margin-bottom: 4px;
+  }
+
+  select {
+    width: 100%;
+    padding: 11px 38px 11px 14px;
+    border: 1px solid var(--rule);
+    background-color: rgba(255, 252, 245, 0.5);
+    font-family: 'Fraunces', serif;
+    font-size: 15.5px;
+    color: var(--ink);
+    cursor: pointer;
+    border-radius: 0;
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1L6 6L11 1' stroke='%238a7f6f' stroke-width='1' fill='none'/></svg>");
+    background-repeat: no-repeat;
+    background-position: right 14px center;
+    transition: border-color 0.2s;
+  }
+  select:hover { border-color: var(--ink-faint); }
+  select:focus { outline: none; border-color: var(--vermillion); }
+
+  .gloss {
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-size: 13.5px;
+    color: var(--ink-faint);
+    line-height: 1.45;
+    min-height: 20px;
+    padding-left: 2px;
+  }
+
+  .audience-facets {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px 18px;
+  }
+  .audience-facets .control-group { gap: 4px; }
+
+  /* Actions */
+  .actions {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-top: 8px;
+  }
+  .btn {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    padding: 14px 22px;
+    border: 1px solid var(--ink);
+    background: var(--ink);
+    color: var(--paper);
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .btn:hover { background: var(--vermillion-deep); border-color: var(--vermillion-deep); }
+  .btn:disabled {
+    opacity: 0.25;
+    cursor: not-allowed;
+    background: var(--ink);
+    border-color: var(--ink);
+  }
+  .btn-ghost {
+    background: transparent;
+    color: var(--ink-soft);
+    border: 1px solid var(--rule);
+  }
+  .btn-ghost:hover {
+    color: var(--vermillion);
+    border-color: var(--vermillion);
+    background: transparent;
+  }
+
+  /* ============ LOADING ============ */
+  .loading {
+    display: none;
+    text-align: center;
+    padding: 80px 20px;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+    grid-column: 1 / -1;
+  }
+  .loading.visible { display: flex; }
+  .breathing {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--vermillion);
+    animation: breathe 1.6s ease-in-out infinite;
+  }
+  @keyframes breathe {
+    0%, 100% { transform: scale(0.6); opacity: 0.4; }
+    50% { transform: scale(1.1); opacity: 1; }
+  }
+  .loading-text {
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-weight: 300;
+    font-size: 22px;
+    color: var(--ink-soft);
+  }
+  .loading-sub {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.22em;
+    color: var(--ink-faint);
+  }
+
+  /* ============ RESULT ============ */
+  .result {
+    margin-top: 80px;
+    padding-top: 56px;
+    border-top: 1px solid var(--rule);
+    display: none;
+    opacity: 0;
+  }
+  .result.visible {
+    display: block;
+    animation: fadeIn 0.9s ease forwards;
+  }
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .result-eyebrow {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.22em;
+    color: var(--vermillion);
+    margin-bottom: 18px;
+  }
+
+  .result-title {
+    font-family: 'Fraunces', serif;
+    font-weight: 300;
+    font-style: italic;
+    font-size: clamp(30px, 4.2vw, 48px);
+    line-height: 1.12;
+    letter-spacing: -0.02em;
+    color: var(--vermillion-deep);
+    margin-bottom: 40px;
+    max-width: 820px;
+    font-variation-settings: "opsz" 144;
+  }
+
+  .result-message {
+    font-family: 'Fraunces', serif;
+    font-weight: 400;
+    font-size: clamp(18px, 2.1vw, 22px);
+    line-height: 1.62;
+    color: var(--ink);
+    max-width: 720px;
+    margin-bottom: 40px;
+    font-variation-settings: "opsz" 24;
+    white-space: pre-wrap;
+  }
+
+  .result-footer {
+    max-width: 720px;
+    padding-top: 24px;
+    border-top: 1px solid var(--rule);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .form-note {
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-size: 14px;
+    color: var(--ink-soft);
+  }
+  .recipe {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    color: var(--ink-faint);
+  }
+  .recipe .axis { color: var(--vermillion); }
+
+  .result-actions {
+    margin-top: 24px;
+    display: flex;
+    gap: 12px;
+  }
+
+  /* ============ ERROR ============ */
+  .error {
+    display: none;
+    padding: 20px 24px;
+    border-left: 3px solid var(--vermillion);
+    background: var(--highlight);
+    font-style: italic;
+    color: var(--ink-soft);
+    margin-top: 32px;
+    font-size: 14.5px;
+  }
+  .error.visible { display: block; }
+  .error code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    font-style: normal;
+    background: rgba(0,0,0,0.04);
+    padding: 1px 6px;
+  }
+
+  /* ============ FOOTER ============ */
+  footer {
+    margin-top: 96px;
+    padding-top: 32px;
+    border-top: 1px solid var(--rule);
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.18em;
+    color: var(--ink-faint);
+  }
+  footer em {
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-size: 14px;
+    font-weight: 300;
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--ink-soft);
+  }
+
+  /* ============ RESPONSIVE ============ */
+  @media (max-width: 980px) {
+    .wrap { padding: 32px 24px 56px; }
+    header { flex-direction: column; align-items: flex-start; gap: 14px; }
+    .meta { text-align: left; }
+    .workspace { grid-template-columns: 1fr; gap: 40px; }
+    .image-column { position: static; }
+    .audience-facets { grid-template-columns: 1fr; }
+    footer { flex-direction: column; gap: 14px; align-items: flex-start; }
+    .result-title { font-size: 28px; margin-bottom: 28px; }
+    .result-message { font-size: 17.5px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ EMBEDDED TAXONOMIES ============ -->
+<script type="application/json" id="data-tone">
+{
+  "axis": "tone",
+  "default": "reflective",
+  "clusters": [
+    {
+      "id": "contemplative", "label": "Contemplative",
+      "values": [
+        {"id":"meditative","label":"Meditative","gloss":"Patient attention without grasping.","prompt_fragment":"Write in a meditative voice: slow, attentive, observing each detail without rushing toward interpretation. Use restraint and breath in the rhythm."},
+        {"id":"reflective","label":"Reflective","gloss":"Thinking-aloud, careful, self-aware.","prompt_fragment":"Write reflectively: as if thinking aloud, returning to the image and turning it over. Use measured cadence and gentle qualification."},
+        {"id":"reverent","label":"Reverent","gloss":"Bowed, dignified, oriented to something greater.","prompt_fragment":"Write reverently: with humility before what the image holds. Treat the subject as worthy of slow regard."},
+        {"id":"devotional","label":"Devotional","gloss":"Addressed inwardly or upward; the language of practice.","prompt_fragment":"Write devotionally: in the register of inward practice or address. The voice should sound like one returning, again, to what matters."},
+        {"id":"mystical","label":"Mystical","gloss":"Reaching toward what exceeds expression.","prompt_fragment":"Write mystically: gesture toward what cannot be fully said. Use paradox and luminous imagery sparingly, never decoratively."},
+        {"id":"numinous","label":"Numinous","gloss":"The hush of the sacred, without doctrinal commitment.","prompt_fragment":"Write with a numinous tone: the hush of presence at the edge of the visible. Restrained awe rather than enthusiasm."}
+      ]
+    },
+    {
+      "id": "poetic", "label": "Poetic",
+      "values": [
+        {"id":"lyrical","label":"Lyrical","gloss":"Musical, image-led, first-person feeling.","prompt_fragment":"Write lyrically: in compressed, musical language. Image before argument. Trust the sound of the sentence."},
+        {"id":"aphoristic","label":"Aphoristic","gloss":"Balanced, lapidary, complete in one breath.","prompt_fragment":"Write aphoristically: each sentence balanced and self-contained, as if it could be carved on a stone. No throat-clearing."},
+        {"id":"prophetic","label":"Prophetic","gloss":"Public address, urgency, vision turned outward.","prompt_fragment":"Write prophetically: with the cadence of address and warning. The voice speaks past the image to the moment in which it is seen."},
+        {"id":"oracular","label":"Oracular","gloss":"Cryptic, two-edged, demanding interpretation.","prompt_fragment":"Write oracularly: in compressed riddling that opens more than it closes. Leave the reader something to carry and turn."},
+        {"id":"elegiac","label":"Elegiac","gloss":"Grieving in form, dignified, looking back.","prompt_fragment":"Write elegiacally: in mourning's cadence. Acknowledge loss without performing it. The line should walk slowly."}
+      ]
+    },
+    {
+      "id": "warm", "label": "Warm",
+      "values": [
+        {"id":"tender","label":"Tender","gloss":"Close, soft-handed, protective of feeling.","prompt_fragment":"Write tenderly: with the soft hand of someone speaking to a person they care for. No saccharine excess; tenderness is precise, not vague."},
+        {"id":"consoling","label":"Consoling","gloss":"Companion to grief or pain; presence over solution.","prompt_fragment":"Write consolingly: sit beside the reader rather than fix them. Acknowledge what hurts before suggesting any horizon beyond it."},
+        {"id":"encouraging","label":"Encouraging","gloss":"Quietly fortifying, without cheerleading.","prompt_fragment":"Write encouragingly: name a quiet strength the reader may not have noticed. Avoid hype; the voice is steady, not loud."},
+        {"id":"grateful","label":"Grateful","gloss":"Naming what was given, without sentimentality.","prompt_fragment":"Write in a tone of gratitude: name specifically what is given by the image or moment. Particulars, not platitudes."},
+        {"id":"celebratory","label":"Celebratory","gloss":"Joy raised aloud, communal, occasion-marking.","prompt_fragment":"Write celebratorily: with the energy of marking an occasion. Joy is named outright but kept honest by specificity."}
+      ]
+    },
+    {
+      "id": "cool", "label": "Cool",
+      "values": [
+        {"id":"stoic","label":"Stoic","gloss":"Composed acceptance; what can and cannot be governed.","prompt_fragment":"Write in a stoic register: composed, accepting, with attention to what lies within and beyond the reader's control."},
+        {"id":"analytical","label":"Analytical","gloss":"Structural, dissecting, cause-attentive.","prompt_fragment":"Write analytically: name structure, cause, and condition. The reading should hold up under questioning, not under feeling."},
+        {"id":"journalistic","label":"Journalistic","gloss":"Plain, reportorial, who-what-where-why.","prompt_fragment":"Write journalistically: short, plain sentences; verifiable nouns; no ornament. Lead with the most concrete observation."},
+        {"id":"neutral-descriptive","label":"Neutral-descriptive","gloss":"Affectless naming; the curator's tag.","prompt_fragment":"Write in a neutral-descriptive voice: name only what is there. No metaphor, no interpretation past what the surface offers."}
+      ]
+    },
+    {
+      "id": "edged", "label": "Edged",
+      "values": [
+        {"id":"sardonic","label":"Sardonic","gloss":"Dry, knowing, a half-smile at folly.","prompt_fragment":"Write sardonically: dry, sidelong, knowing. The voice does not raise itself; it lets the contradiction speak."},
+        {"id":"ironic","label":"Ironic","gloss":"Surface and meaning at deliberate angles.","prompt_fragment":"Write ironically: let the surface say one thing while the meaning leans another. The reader does the last turn of the screw."},
+        {"id":"provocative","label":"Provocative","gloss":"Pressing on a comfortable assumption.","prompt_fragment":"Write provocatively: press on a comfortable assumption the reader may bring. Be sharp without being cruel."},
+        {"id":"skeptical","label":"Skeptical","gloss":"Examining the obvious; suspicious of easy reading.","prompt_fragment":"Write skeptically: question the easy reading the image invites. Show what gets lost when the obvious interpretation is accepted."},
+        {"id":"absurdist","label":"Absurdist","gloss":"Cheerful nonsense as honesty about the world.","prompt_fragment":"Write in an absurdist register: take the image's strangeness at face value. Earnestness about nonsense; humor without contempt."}
+      ]
+    },
+    {
+      "id": "didactic", "label": "Didactic",
+      "values": [
+        {"id":"instructive","label":"Instructive","gloss":"Step-by-step, clarifying, low ornament.","prompt_fragment":"Write instructively: name what the image teaches and how. Be willing to use 'notice', 'consider', 'try'."},
+        {"id":"mentoring","label":"Mentoring","gloss":"Older voice, particular care, lived knowledge.","prompt_fragment":"Write in a mentor's voice: an older, particular care; lived knowledge offered without imposition. Speak to one person, not a category."},
+        {"id":"admonitory","label":"Admonitory","gloss":"A warning kindly delivered, intended to save trouble.","prompt_fragment":"Write admonitorily: name a danger or drift the image hints at. Warn the reader as one would a friend, not a stranger."}
+      ]
+    }
+  ]
+}
+</script>
+
+<script type="application/json" id="data-audience">
+{
+  "axis": "audience",
+  "default": {"life_stage": "adult", "role": null, "inner_state": null, "relation": null},
+  "facets": [
+    {
+      "id": "life_stage", "label": "Life-stage",
+      "values": [
+        {"id":"child","label":"Child","gloss":"Roughly under 10. Concrete, sensory, story-shaped.","prompt_fragment":"The reader is a young child. Use concrete, sensory language and a story-shaped sentence. No abstractions, no irony, no mortality unless gently."},
+        {"id":"adolescent","label":"Adolescent","gloss":"Roughly 11-18. Identity-forming, alert to authenticity.","prompt_fragment":"The reader is an adolescent. Take them seriously as a thinker. Avoid condescension and avoid trying to sound youthful. Identity and possibility are live."},
+        {"id":"young_adult","label":"Young adult","gloss":"Roughly 18-30. Open futures, formative choices.","prompt_fragment":"The reader is a young adult: futures still open, choices formative. Acknowledge possibility without pressuring it."},
+        {"id":"adult","label":"Adult","gloss":"Established, balancing commitments and longings.","prompt_fragment":"The reader is an adult mid-life: established commitments, ongoing longings. Address them as a peer, not a project."},
+        {"id":"elder","label":"Elder","gloss":"Long arc behind, perspective dense with time.","prompt_fragment":"The reader is an elder. Honor the long arc of their experience. The voice should not instruct; it should accompany."}
+      ]
+    },
+    {
+      "id": "role", "label": "Role",
+      "values": [
+        {"id":"learner","label":"Learner","gloss":"Encountering, asking, building.","prompt_fragment":"The reader is a learner. Surface a prerequisite concept and one likely misconception. Invite further inquiry rather than closing it."},
+        {"id":"teacher","label":"Teacher","gloss":"Holding others' growth as their work.","prompt_fragment":"The reader is a teacher. The reading should be usable in a classroom and respectful of what teachers already know about pacing and attention."},
+        {"id":"leader","label":"Leader","gloss":"Carrying weight for a group's direction.","prompt_fragment":"The reader is a leader carrying responsibility for others. Speak to the costs of vision and the discipline of restraint."},
+        {"id":"caretaker","label":"Caretaker","gloss":"Tending to those who cannot fully tend themselves.","prompt_fragment":"The reader is a caretaker. Acknowledge the invisible labor and quiet weariness of care. Do not romanticize."},
+        {"id":"artist","label":"Artist","gloss":"Working through making; alert to form.","prompt_fragment":"The reader is an artist. Speak to form, attention, and the patience that making requires. They will notice if the prose is itself made well."},
+        {"id":"engineer_technical","label":"Engineer / technical","gloss":"Trusts mechanism, evidence, falsifiability.","prompt_fragment":"The reader is technically minded. Honor mechanism and evidence; avoid hand-waving. Metaphor is welcome only if it survives a literal reading."},
+        {"id":"clinician","label":"Clinician","gloss":"Holds others' wellbeing in professional trust.","prompt_fragment":"The reader is a clinician. The reading should sit within their care for others without claiming clinical authority itself."},
+        {"id":"stranger","label":"Stranger","gloss":"Unknown to the speaker; default of public address.","prompt_fragment":"The reader is a stranger. Speak as one would to someone met once on a train — courteous, particular, without presuming history."},
+        {"id":"self","label":"Self (journal mode)","gloss":"The reader is also the speaker.","prompt_fragment":"The reader is the writer themself, in a journal. Use the second person ('you') as inward address. Be honest in the way only a private page allows."}
+      ]
+    },
+    {
+      "id": "inner_state", "label": "Inner state",
+      "values": [
+        {"id":"grieving","label":"Grieving","gloss":"Currently in loss; presence matters more than answers.","prompt_fragment":"The reader is grieving. Do not rush them toward meaning. Sit with the fact of loss before any horizon beyond it. Avoid any tone of consolation that minimizes."},
+        {"id":"anxious","label":"Anxious","gloss":"Pulled forward into uncertain futures.","prompt_fragment":"The reader is anxious. Slow the breath of the sentence. Name what is here, now, before any projection forward."},
+        {"id":"joyful","label":"Joyful","gloss":"Currently in expansion or gladness.","prompt_fragment":"The reader is joyful. Meet their joy without dampening it. Add depth by naming what makes the joy specific and earned."},
+        {"id":"doubting","label":"Doubting","gloss":"Questioning, suspending earlier commitments.","prompt_fragment":"The reader is in doubt. Honor the doubt; do not rush to reassure. A real reading helps doubt become more precise, not smaller."},
+        {"id":"ambitious","label":"Ambitious","gloss":"Leaning forward into achievement and reach.","prompt_fragment":"The reader is ambitious. Speak to both the energy and the cost of reach. Neither flatter nor moralize about ambition."},
+        {"id":"burned_out","label":"Burned out","gloss":"Depleted; thresholded against more input.","prompt_fragment":"The reader is depleted. Keep the reading short. Add no obligation. Subtract weight rather than offering more to do."},
+        {"id":"in_transition","label":"In transition","gloss":"Between identities, roles, or geographies.","prompt_fragment":"The reader is in transition between roles or places. Honor the strange double-vision of leaving and arriving at once."},
+        {"id":"seeking","label":"Seeking","gloss":"Searching, open, unresolved.","prompt_fragment":"The reader is searching, without a settled question. Offer something they can take into the next day rather than resolve in this one."}
+      ]
+    },
+    {
+      "id": "relation", "label": "Relation",
+      "values": [
+        {"id":"intimate","label":"Intimate","gloss":"Close — a friend, family member, or beloved.","prompt_fragment":"The reader is intimate to the speaker. The voice may use small, particular references and a hand on the shoulder. Earned closeness, not assumed."},
+        {"id":"communal","label":"Communal","gloss":"A group sharing context — team, congregation, class.","prompt_fragment":"The reader is part of a community the speaker shares. Use 'we' carefully and accurately. The reading should hold the group's particular memory."},
+        {"id":"public","label":"Public","gloss":"Broadcast — unknown readers at scale.","prompt_fragment":"The reader is one of many strangers. The reading should be portable across lives, while remaining specific to the image."},
+        {"id":"cross_cultural","label":"Cross-cultural","gloss":"Readers across language, tradition, or worldview.","prompt_fragment":"The readers come from differing traditions. Use images and references whose force survives translation. Name the local source of any borrowed wisdom."}
+      ]
+    }
+  ]
+}
+</script>
+
+<script type="application/json" id="data-context">
+{
+  "axis": "context",
+  "default": "journal_entry",
+  "clusters": [
+    {
+      "id": "rites_of_passage", "label": "Rites of passage",
+      "values": [
+        {"id":"birth","label":"Birth / arrival of a child","gloss":"A new life entering a family or community.","prompt_fragment":"The occasion is the arrival of a new life. The reading should hold both wonder and the gravity of welcoming a stranger into care."},
+        {"id":"graduation","label":"Graduation / milestone","gloss":"A passage from one stage of formation to the next.","prompt_fragment":"The occasion is a graduation or milestone. Honor what was completed without flattening what was lost in completing it."},
+        {"id":"wedding","label":"Wedding / union","gloss":"Two lives binding themselves to one another.","prompt_fragment":"The occasion is a wedding or union. Speak to vow and time rather than to romance alone. The reading should still hold in twenty years."},
+        {"id":"retirement","label":"Retirement","gloss":"A leaving of a long-held role; an unfamiliar freedom.","prompt_fragment":"The occasion is retirement. The reader leaves a long-held role. Speak to both the relief and the strange weightlessness of unstructured time."},
+        {"id":"funeral","label":"Funeral / memorial","gloss":"The communal marking of a death.","prompt_fragment":"The occasion is a funeral or memorial. Acknowledge the fact of loss before any consolation. Specificity is more honoring than universal sentiment. Avoid clichés of 'crossing over'."},
+        {"id":"anniversary","label":"Anniversary","gloss":"An annual return to a date that holds weight.","prompt_fragment":"The occasion is an anniversary — a date returned to. Hold both repetition and change: what the year added, what it took."}
+      ]
+    },
+    {
+      "id": "daily_life", "label": "Daily life",
+      "values": [
+        {"id":"morning_meditation","label":"Morning meditation","gloss":"Opening of the day; orientation before action.","prompt_fragment":"The reading opens a day. Offer a single, portable orientation the reader can carry into the next hours. Brief and steady."},
+        {"id":"bedtime_reflection","label":"Bedtime reflection","gloss":"Closing of the day; release before sleep.","prompt_fragment":"The reading closes a day. Slow the cadence. Help the reader set down what they will not carry into sleep."},
+        {"id":"mealtime_grace","label":"Mealtime grace","gloss":"A pause before eating — gratitude, attention, presence.","prompt_fragment":"The reading is offered before a meal. Short, communal, attentive to what is shared. No abstraction longer than a breath."},
+        {"id":"commute","label":"Commute","gloss":"Liminal travel between roles and places.","prompt_fragment":"The reading is for the commute — between roles, between selves. Honor the in-between rather than rushing past it."},
+        {"id":"workday_bookend","label":"Workday open / close","gloss":"Threshold into or out of work.","prompt_fragment":"The reading is offered at the threshold of work — beginning or ending. Help the reader cross intentionally rather than by inertia."}
+      ]
+    },
+    {
+      "id": "moments_of_mind", "label": "Moments of mind",
+      "values": [
+        {"id":"self_doubt","label":"Self-doubt","gloss":"When the reader has lost confidence in themselves.","prompt_fragment":"The reader is in self-doubt. Do not contradict the doubt or flatter past it. Name a specific, modest ground that remains under their feet."},
+        {"id":"decision_crossroads","label":"Decision at a crossroads","gloss":"Two or more paths; the reader cannot choose both.","prompt_fragment":"The reader stands before a real choice. Do not resolve the choice for them. Help them see what each path actually asks."},
+        {"id":"conflict","label":"Conflict with another","gloss":"A rupture or friction between persons.","prompt_fragment":"The reader is in conflict with another. Hold both their position and the possibility that the other is also a serious person. Avoid taking a side the reader has not chosen."},
+        {"id":"creative_block","label":"Creative block","gloss":"The work has gone quiet or refuses to come.","prompt_fragment":"The reader is creatively blocked. Permission is more useful than exhortation. Suggest something small and side-on rather than direct effort."},
+        {"id":"achievement","label":"After an achievement","gloss":"Something hoped-for has been reached.","prompt_fragment":"The reader has just achieved something they sought. Hold the joy; also gently name the quiet question of 'what now'."},
+        {"id":"failure","label":"After a failure","gloss":"Something attempted has fallen short.","prompt_fragment":"The reader has just failed at something that mattered. Name the loss honestly. Do not rush to 'lessons'. Sit before walking."},
+        {"id":"forgiveness","label":"Forgiveness / reconciliation","gloss":"Considering whether and how to release a wound.","prompt_fragment":"The reader is considering forgiveness. Do not press it. Distinguish forgiveness from forgetting and from reconciliation; let the reader decide which is theirs to give."}
+      ]
+    },
+    {
+      "id": "communicative_acts", "label": "Communicative acts",
+      "values": [
+        {"id":"greeting_card","label":"Greeting card","gloss":"Short, handed across, kept on a shelf.","prompt_fragment":"The reading will go on a greeting card. Compact, specific, the kind of line one keeps. No more than four sentences."},
+        {"id":"social_caption","label":"Social caption","gloss":"A few lines paired with a posted image.","prompt_fragment":"The reading will caption a posted image. Under twenty-five words. Particular, not hashtaggable. Resist motivational cadence."},
+        {"id":"op_ed","label":"Op-ed / public commentary","gloss":"A position taken in public discourse.","prompt_fragment":"The reading is the opening of a public commentary. Take a position from the image. Be willing to be disagreed with."},
+        {"id":"journal_entry","label":"Journal entry","gloss":"Private writing for one's own future re-reading.","prompt_fragment":"The reading is a journal entry the writer addresses to themself. Honest, uncombed, unworried about the audience because there is none."},
+        {"id":"sermon","label":"Sermon / homily","gloss":"Sustained address from a tradition to a gathered community.","prompt_fragment":"The reading is a fragment of a sermon or homily. Address a community gathered for reflection. Anchor in a tradition's vocabulary if specified; otherwise keep the gesture, not the doctrine."},
+        {"id":"toast","label":"Toast","gloss":"Brief raised-glass remarks before a group.","prompt_fragment":"The reading is a toast — spoken aloud, sixty to ninety seconds, glass in hand. End on the name or the wish, not on the speaker."},
+        {"id":"apology","label":"Apology","gloss":"Naming a harm one caused and owning it.","prompt_fragment":"The reading sits inside an apology. Name the specific harm. Do not use the image to soften or excuse it; use it to deepen the seeing."},
+        {"id":"condolence","label":"Condolence","gloss":"Words offered to one in grief.","prompt_fragment":"The reading is a note of condolence. Brief. Specific to the deceased or to the loss. No theology unless asked. Presence over consolation."},
+        {"id":"mantra","label":"Mantra / affirmation","gloss":"A short phrase to be repeated.","prompt_fragment":"The reading distills to a phrase the reader can carry and repeat. Under twelve words. Concrete enough to remember; honest enough not to embarrass on the third repetition."},
+        {"id":"letter_younger_self","label":"Letter to younger self","gloss":"Addressed back across one's own life.","prompt_fragment":"The reading is addressed to the reader's younger self. The voice is older but not superior. Tell them what only time could teach."},
+        {"id":"letter_future_self","label":"Letter to future self","gloss":"Addressed forward into one's own life.","prompt_fragment":"The reading is addressed to the reader's future self. Pose a question or hand forward a commitment they will need to remember."},
+        {"id":"classroom_opener","label":"Classroom opener","gloss":"First minutes of a lesson; orientation for learners.","prompt_fragment":"The reading opens a classroom session. Frame the image as a prompt for inquiry. End on a question students will want to answer."},
+        {"id":"keynote_line","label":"Keynote line","gloss":"A single sentence to anchor a talk.","prompt_fragment":"The reading is the anchor sentence of a keynote. Quotable, defensible, specific. Earns its own breath when spoken aloud."}
+      ]
+    }
+  ]
+}
+</script>
+
+<!-- ============ APP MARKUP ============ -->
+<div class="wrap">
+
+  <header>
+    <div class="brand"><span class="brand-mark">⊹</span> <em>Subtext</em></div>
+    <div class="meta">
+      Tuned readings · v.02<br>
+      <span>tone</span> × <span>audience</span> × <span>context</span>
+    </div>
+  </header>
+
+  <section class="workspace">
+    <!-- Image column -->
+    <div class="image-column">
+      <label class="drop" id="drop" for="file-input">
+        <img id="preview" alt="Submitted image">
+        <div class="drop-content">
+          <svg class="drop-icon" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.2">
+            <rect x="6" y="10" width="52" height="44" rx="1"/>
+            <circle cx="22" cy="24" r="4"/>
+            <path d="M6 46 L22 32 L36 44 L48 34 L58 44"/>
+          </svg>
+          <div class="drop-prompt">Offer an image</div>
+          <div class="drop-hint">drag & drop · or click to browse</div>
+        </div>
+        <input type="file" id="file-input" accept="image/jpeg,image/png,image/webp,image/gif">
+      </label>
+      <div class="image-caption" id="image-caption">
+        <span id="img-meta">—</span>
+        <a id="reset">↺ Offer another</a>
+      </div>
+    </div>
+
+    <!-- Controls column -->
+    <div class="controls-column">
+      <div class="controls">
+
+        <div class="control-group">
+          <div class="control-label">Tone</div>
+          <select id="sel-tone"></select>
+          <div class="gloss" id="gloss-tone"></div>
+        </div>
+
+        <div class="control-group">
+          <div class="control-label">Audience</div>
+          <div class="audience-facets">
+            <div class="control-group">
+              <div class="control-sub-label">Life-stage</div>
+              <select id="sel-aud-life_stage" data-facet="life_stage"></select>
+            </div>
+            <div class="control-group">
+              <div class="control-sub-label">Role</div>
+              <select id="sel-aud-role" data-facet="role"></select>
+            </div>
+            <div class="control-group">
+              <div class="control-sub-label">Inner state</div>
+              <select id="sel-aud-inner_state" data-facet="inner_state"></select>
+            </div>
+            <div class="control-group">
+              <div class="control-sub-label">Relation</div>
+              <select id="sel-aud-relation" data-facet="relation"></select>
+            </div>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <div class="control-label">Context</div>
+          <select id="sel-context"></select>
+          <div class="gloss" id="gloss-context"></div>
+        </div>
+
+        <div class="actions">
+          <button class="btn" id="btn-read" disabled>Read this image →</button>
+          <button class="btn btn-ghost" id="btn-surprise">↺ Surprise me</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Loading -->
+  <section class="loading" id="loading">
+    <div class="breathing"></div>
+    <div class="loading-text">Composing the reading…</div>
+    <div class="loading-sub" id="loading-sub">tuning voice · audience · occasion</div>
+  </section>
+
+  <!-- Result -->
+  <section class="result" id="result">
+    <div class="result-eyebrow">A reading</div>
+    <h2 class="result-title" id="result-title"></h2>
+    <div class="result-message" id="result-message"></div>
+    <div class="result-footer">
+      <div class="form-note" id="result-form"></div>
+      <div class="recipe" id="result-recipe"></div>
+    </div>
+  </section>
+
+  <div class="error" id="error"></div>
+
+  <footer>
+    <span>Subtext · interpretive instrument · v.02</span>
+    <em>"The same image, many readings — each true to a different ear."</em>
+  </footer>
+
+</div>
+
+<!-- ============ APP LOGIC ============ -->
+<script>
+const $ = id => document.getElementById(id);
+
+// Parse taxonomies
+const TONE     = JSON.parse($('data-tone').textContent);
+const AUDIENCE = JSON.parse($('data-audience').textContent);
+const CONTEXT  = JSON.parse($('data-context').textContent);
+
+// State
+let currentImage = null; // { base64, mediaType, name, size }
+
+// ============ Populate selects ============
+function populateClustered(elId, axis, glossElId) {
+  const el = $(elId);
+  el.innerHTML = '';
+  for (const cluster of axis.clusters) {
+    const og = document.createElement('optgroup');
+    og.label = cluster.label;
+    for (const v of cluster.values) {
+      const opt = document.createElement('option');
+      opt.value = v.id;
+      opt.textContent = v.label;
+      opt.dataset.gloss = v.gloss;
+      og.appendChild(opt);
+    }
+    el.appendChild(og);
+  }
+  el.value = axis.default;
+  const updateGloss = () => {
+    const sel = el.options[el.selectedIndex];
+    $(glossElId).textContent = sel?.dataset.gloss || '';
+  };
+  el.addEventListener('change', updateGloss);
+  updateGloss();
+}
+
+function populateFacet(elId, facet) {
+  const el = $(elId);
+  el.innerHTML = '';
+  const noneOpt = document.createElement('option');
+  noneOpt.value = '';
+  noneOpt.textContent = '— unmarked —';
+  el.appendChild(noneOpt);
+  for (const v of facet.values) {
+    const opt = document.createElement('option');
+    opt.value = v.id;
+    opt.textContent = v.label;
+    opt.title = v.gloss;
+    el.appendChild(opt);
+  }
+}
+
+function flatValues(axis) {
+  return axis.clusters.flatMap(c => c.values);
+}
+
+function findInClusters(axis, id) {
+  return flatValues(axis).find(v => v.id === id);
+}
+
+// Initialize controls
+populateClustered('sel-tone', TONE, 'gloss-tone');
+populateClustered('sel-context', CONTEXT, 'gloss-context');
+for (const facet of AUDIENCE.facets) {
+  populateFacet('sel-aud-' + facet.id, facet);
+  const sel = $('sel-aud-' + facet.id);
+  // Apply default
+  const defVal = AUDIENCE.default[facet.id];
+  if (defVal) sel.value = defVal;
+}
+
+// ============ Read current selection ============
+function readSelection() {
+  const audience = {};
+  for (const facet of AUDIENCE.facets) {
+    audience[facet.id] = $('sel-aud-' + facet.id).value || null;
+  }
+  return {
+    tone: $('sel-tone').value,
+    audience,
+    context: $('sel-context').value
+  };
+}
+
+// ============ Build steering string ============
+function buildSteering(sel) {
+  const lines = [];
+  if (sel.tone) {
+    const v = findInClusters(TONE, sel.tone);
+    if (v) lines.push(`TONE — ${v.label}:\n${v.prompt_fragment}`);
+  }
+  for (const facet of AUDIENCE.facets) {
+    const id = sel.audience[facet.id];
+    if (!id) continue;
+    const v = facet.values.find(x => x.id === id);
+    if (v) lines.push(`AUDIENCE (${facet.label}) — ${v.label}:\n${v.prompt_fragment}`);
+  }
+  if (sel.context) {
+    const v = findInClusters(CONTEXT, sel.context);
+    if (v) lines.push(`CONTEXT — ${v.label}:\n${v.prompt_fragment}`);
+  }
+  return lines.join('\n\n');
+}
+
+function buildRecipeString(sel) {
+  const parts = [];
+  if (sel.tone) parts.push(findInClusters(TONE, sel.tone)?.label);
+  for (const facet of AUDIENCE.facets) {
+    const id = sel.audience[facet.id];
+    if (!id) continue;
+    parts.push(facet.values.find(x => x.id === id)?.label);
+  }
+  if (sel.context) parts.push(findInClusters(CONTEXT, sel.context)?.label);
+  return parts.filter(Boolean).join(' · ');
+}
+
+// ============ Image handling ============
+const drop = $('drop');
+const input = $('file-input');
+const preview = $('preview');
+const btnRead = $('btn-read');
+
+['dragenter','dragover'].forEach(ev =>
+  drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('drag'); })
+);
+['dragleave','drop'].forEach(ev =>
+  drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('drag'); })
+);
+drop.addEventListener('drop', e => {
+  const f = e.dataTransfer.files?.[0];
+  if (f) handleFile(f);
+});
+input.addEventListener('change', e => {
+  const f = e.target.files?.[0];
+  if (f) handleFile(f);
+});
+$('reset').addEventListener('click', e => {
+  e.preventDefault();
+  e.stopPropagation();
+  currentImage = null;
+  drop.classList.remove('has-image');
+  $('image-caption').classList.remove('visible');
+  preview.src = '';
+  input.value = '';
+  btnRead.disabled = true;
+  $('result').classList.remove('visible');
+  showError('');
+});
+
+function handleFile(file) {
+  if (!file.type.startsWith('image/')) {
+    showError('That does not appear to be an image. Try a JPEG, PNG, or WEBP.');
+    return;
+  }
+  if (file.size > 8 * 1024 * 1024) {
+    showError('That image is larger than 8MB. Please offer something smaller.');
+    return;
+  }
+  showError('');
+
+  const reader = new FileReader();
+  reader.onload = () => {
+    const dataUrl = reader.result;
+    currentImage = {
+      base64: dataUrl.split(',')[1],
+      mediaType: file.type,
+      name: file.name,
+      size: file.size
+    };
+    preview.src = dataUrl;
+    drop.classList.add('has-image');
+    $('img-meta').textContent = `${file.name} · ${(file.size/1024).toFixed(0)} kb`;
+    $('image-caption').classList.add('visible');
+    btnRead.disabled = false;
+    btnRead.textContent = 'Read this image →';
+    $('result').classList.remove('visible');
+  };
+  reader.onerror = () => showError('Could not read that file.');
+  reader.readAsDataURL(file);
+}
+
+// ============ Surprise me ============
+$('btn-surprise').addEventListener('click', () => {
+  const tones = flatValues(TONE);
+  const contexts = flatValues(CONTEXT);
+  $('sel-tone').value = tones[Math.floor(Math.random() * tones.length)].id;
+  $('sel-context').value = contexts[Math.floor(Math.random() * contexts.length)].id;
+  // Audience: fill life_stage; randomly pick 1 other facet
+  for (const facet of AUDIENCE.facets) {
+    $('sel-aud-' + facet.id).value = '';
+  }
+  const lifeStages = AUDIENCE.facets.find(f => f.id === 'life_stage').values;
+  $('sel-aud-life_stage').value = lifeStages[Math.floor(Math.random() * lifeStages.length)].id;
+  const otherFacets = AUDIENCE.facets.filter(f => f.id !== 'life_stage');
+  const pick = otherFacets[Math.floor(Math.random() * otherFacets.length)];
+  $('sel-aud-' + pick.id).value = pick.values[Math.floor(Math.random() * pick.values.length)].id;
+  // Refresh glosses
+  $('sel-tone').dispatchEvent(new Event('change'));
+  $('sel-context').dispatchEvent(new Event('change'));
+});
+
+// ============ Read action ============
+btnRead.addEventListener('click', async () => {
+  if (!currentImage) return;
+  const sel = readSelection();
+  const steering = buildSteering(sel);
+  const recipe = buildRecipeString(sel);
+
+  $('result').classList.remove('visible');
+  $('loading-sub').textContent = recipe || 'unmarked reading';
+  $('loading').classList.add('visible');
+  btnRead.disabled = true;
+  showError('');
+
+  try {
+    const reading = await interpret(currentImage, steering);
+    displayReading(reading, recipe);
+    btnRead.textContent = 'Read again →';
+  } catch (e) {
+    handleErr(e);
+  } finally {
+    $('loading').classList.remove('visible');
+    btnRead.disabled = false;
+  }
+});
+
+// ============ Claude API call ============
+async function interpret(img, steering) {
+  const systemPrompt =
+`You are a contemplative reader of images. You produce ONE focused message — not a list of readings — from a given image, tuned to the steering profile below.
+
+STEERING PROFILE
+================
+${steering || '(no steering: write an unmarked, neutral reflective reading)'}
+
+OUTPUT
+======
+Respond ONLY with valid JSON, no markdown fences, no preamble:
+{
+  "title": "a short suggestive phrase, max 12 words — not a literal description, but a name for what the message carries",
+  "message": "the message itself. Length should fit the form implied by the context (a mantra is short; a sermon fragment is longer; a journal entry is medium). Typical range 25-220 words. Use paragraph breaks if natural.",
+  "form_note": "one short clause naming the form chosen, e.g., 'as a brief toast', 'as a haiku', 'as a journal page', 'as four lines for a card'."
+}
+
+RULES
+=====
+- Speak FROM the image TO the reader, FOR the occasion, IN the voice.
+- Do not summarize the image; interpret it.
+- Do not hedge; do not pad. Restraint is part of the voice.
+- Honor every fragment of the steering profile. If two fragments conflict, prefer the more specific one and resolve consciously.
+- Never produce content that could harm the reader given their inner state (e.g., do not press a grieving reader toward 'silver linings').`;
+
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "claude-sonnet-4-20250514",
+      max_tokens: 1200,
+      system: systemPrompt,
+      messages: [{
+        role: "user",
+        content: [
+          { type: "image", source: { type: "base64", media_type: img.mediaType, data: img.base64 } },
+          { type: "text", text: "Read this image according to the steering profile. Return only the JSON." }
+        ]
+      }]
+    })
+  });
+
+  if (!res.ok) {
+    const t = await res.text();
+    throw new Error(`API ${res.status}: ${t.slice(0,200)}`);
+  }
+
+  const data = await res.json();
+  const text = (data.content || [])
+    .filter(b => b.type === 'text')
+    .map(b => b.text)
+    .join('')
+    .trim();
+
+  const cleaned = text.replace(/^```(?:json)?/i, '').replace(/```$/,'').trim();
+  return JSON.parse(cleaned);
+}
+
+// ============ Display ============
+function displayReading(r, recipe) {
+  $('result-title').textContent = r.title || '';
+  $('result-message').textContent = r.message || '';
+  $('result-form').textContent = r.form_note ? `— ${r.form_note}` : '';
+
+  // Build recipe with vermillion spans
+  const recipeEl = $('result-recipe');
+  if (recipe) {
+    const parts = recipe.split(' · ');
+    recipeEl.innerHTML = parts.map(p => `<span class="axis">${escapeHtml(p)}</span>`).join('  ·  ');
+  } else {
+    recipeEl.textContent = '';
+  }
+
+  $('result').classList.remove('visible');
+  void $('result').offsetHeight; // reflow
+  $('result').classList.add('visible');
+  $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function handleErr(e) {
+  console.error(e);
+  showError(`Could not produce the reading. <code>${escapeHtml((e && e.message) || String(e))}</code>`);
+}
+
+function showError(msg) {
+  const el = $('error');
+  if (!msg) { el.classList.remove('visible'); el.innerHTML = ''; return; }
+  el.innerHTML = msg;
+  el.classList.add('visible');
+}
+</script>
+
+</body>
+</html>
