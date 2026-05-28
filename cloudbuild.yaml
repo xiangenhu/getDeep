@@ -51,7 +51,7 @@ steps:
       - --allow-unauthenticated
       - --port=8080
       - --set-secrets=/secrets/gcs-key.json=gcs-key:latest,ANTHROPIC_API_KEY=anthropic-key:latest,OPENAI_API_KEY=openai-key:latest,JWT_SECRET=jwt-secret:latest
-      - --set-env-vars=^@^GCS_KEY_FILE=/secrets/gcs-key.json@GCS_BUCKET_NAME=thesubtext@GCS_PROJECT_ID=socraticplaygroun@OAUTH_PROXY_URL=${_OAUTH_PROXY_URL}@NEXT_PUBLIC_OAUTH_PROXY_URL=${_OAUTH_PROXY_URL}@APP_URL=${_APP_URL}@SUPER_ADMIN_EMAILS=xiangenhu@gmail.com
+      - --set-env-vars=^@^GCS_KEY_FILE=/secrets/gcs-key.json@GCS_BUCKET_NAME=thesubtext@GCS_PROJECT_ID=socraticplayground@OAUTH_PROXY_URL=${_OAUTH_PROXY_URL}@NEXT_PUBLIC_OAUTH_PROXY_URL=${_OAUTH_PROXY_URL}@APP_URL=${_APP_URL}@SUPER_ADMIN_EMAILS=xiangenhu@gmail.com
 
 options:
   logging: CLOUD_LOGGING_ONLY
