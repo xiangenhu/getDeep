@@ -65,6 +65,7 @@ function AppContent() {
     return (
       <div className="relative z-[1] w-full">
         <LandingHero />
+        <Footer />
       </div>
     );
   }
@@ -89,11 +90,7 @@ function AppContent() {
       <div className={`relative z-[1] ${phase === 'presenting' ? 'w-full' : 'w-full max-w-[900px] px-5 sm:px-10 pb-8 sm:pb-14'}`}>
         <Workspace />
       </div>
-      {showFooter && (
-        <div className="relative z-[1] w-full max-w-[900px] px-5 sm:px-10 pb-8 sm:pb-14">
-          <Footer />
-        </div>
-      )}
+      {showFooter && <Footer />}
     </>
   );
 }
