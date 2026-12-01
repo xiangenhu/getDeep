@@ -1,0 +1,25 @@
+name: Studio U01 integration
+on:
+  pull_request:
+    paths:
+      - 'src/app/layout.tsx'
+      - 'src/app/page.tsx'
+      - 'src/components/Footer.tsx'
+      - 'public/studio-footer.mjs'
+      - 'tests/studio-footer.test.mjs'
+      - '.github/workflows/studio-u01.yml'
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check public/studio-footer.mjs && node --test tests/studio-footer.test.mjs
+      - run: npm ci
+      - run: npm run build
