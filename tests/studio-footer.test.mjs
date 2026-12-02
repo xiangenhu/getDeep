@@ -7,8 +7,9 @@ const layout = readFileSync(new URL('../src/app/layout.tsx', import.meta.url), '
 const page = readFileSync(new URL('../src/app/page.tsx', import.meta.url), 'utf8');
 
 test('central matched pair and replacement in public and authenticated views', () => {
-  assert.match(source, /https:\/\/oauth\.skoonline\.org\/sdk\/v2\.0\.0-preview\.3\/studio\.js/);
-  assert.match(layout, /https:\/\/oauth\.skoonline\.org\/sdk\/v2\.0\.0-preview\.3\/studio\.css/);
+  assert.match(source, /https:\/\/oauth\.skoonline\.org\/sdk\/studio\.js/);
+  assert.match(layout, /https:\/\/oauth\.skoonline\.org\/sdk\/studio\.css/);
+  assert.doesNotMatch(source, /STUDIO_RELEASE|preview\.[0-9]/);
   assert.doesNotMatch(component, /<footer|footer\.brand|footer\.quote/);
   assert.match(page, /<LandingHero \/>\s*<Footer \/>/);
   assert.match(page, /\{showFooter && <Footer \/>\}/);
@@ -32,7 +33,7 @@ test('mocked SDK lifecycle, locale, disconnect and failed mount', async () => {
     return { destroy() { calls.push('destroy'); } };
   };
   try {
-    const mockSource = source.replace(/^import .*;$/m, "const STUDIO_RELEASE = '2.0.0-preview.3'; const mountStudioFooter = globalThis.mockStudioMount;");
+    const mockSource = source.replace(/^import .*;$/m, "const mountStudioFooter = globalThis.mockStudioMount;");
     await import('data:text/javascript;base64,' + Buffer.from(mockSource).toString('base64'));
     const host = new cls();
     host.connectedCallback();
@@ -49,4 +50,15 @@ test('mocked SDK lifecycle, locale, disconnect and failed mount', async () => {
   } finally {
     for (const key of ['HTMLElement','customElements','window','mockStudioMount']) delete globalThis[key];
   }
+});
+
+
+test('public showcase is self-contained and lasts exactly two minutes', () => {
+ const facts=readFileSync(new URL('../public/factsheet.html',import.meta.url),'utf8');
+ const teaser=readFileSync(new URL('../public/teasers/about.html',import.meta.url),'utf8');
+ for(const section of ['Theory','Technology','Applications','Impacts'])assert.ok(facts.includes('<h2>'+section+'</h2>'));
+ assert.equal([...teaser.matchAll(/data-dur="(\d+)"/g)].reduce((sum,m)=>sum+Number(m[1]),0),120);
+ assert.match(teaser,/requestAnimationFrame/);assert.match(teaser,/prefers-reduced-motion/);
+ assert.match(teaser,/href="\/factsheet.html"/);assert.match(teaser,/href="\/"/);
+ assert.doesNotMatch(teaser+facts,/<script[^>]+src=|<link[^>]+href="https:/);
 });

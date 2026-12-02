@@ -27,10 +27,11 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${fraunces.variable} ${jetbrains.variable}`}>
       <head>
-        <link rel="stylesheet" href="https://oauth.skoonline.org/sdk/v2.0.0-preview.3/studio.css" />
+        <link rel="stylesheet" href="https://oauth.skoonline.org/sdk/studio.css" />
         <script type="module" src="/studio-footer.mjs" />
       </head>
       <body className="min-h-screen antialiased flex flex-col items-center">{children}</body>
     </html>
   );
 }
+
