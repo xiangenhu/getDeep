@@ -1,7 +1,7 @@
 // Thin custom-element lifecycle binding for the native React views.
-import { mountStudioFooter, STUDIO_RELEASE } from 'https://oauth.skoonline.org/sdk/v2.0.0-preview.3/studio.js';
+import { mountStudioFooter } from 'https://oauth.skoonline.org/sdk/studio.js';
 
-if (STUDIO_RELEASE === '2.0.0-preview.3' && !customElements.get('subtext-studio-footer')) {
+if (typeof mountStudioFooter === 'function' && !customElements.get('subtext-studio-footer')) {
   class SubtextStudioFooter extends HTMLElement {
     static observedAttributes = ['data-language'];
     #footer;
@@ -25,3 +25,4 @@ if (STUDIO_RELEASE === '2.0.0-preview.3' && !customElements.get('subtext-studio-
   }
   customElements.define('subtext-studio-footer', SubtextStudioFooter);
 }
+
