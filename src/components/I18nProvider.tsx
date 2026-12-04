@@ -21,6 +21,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     const detected = detectLocale();
     setLocaleState(detected);
     setMessages(getMessages(detected));
+    document.documentElement.lang = detected;
+    document.documentElement.dir = getLocaleInfo(detected).dir;
     setMounted(true);
   }, []);
 
