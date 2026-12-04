@@ -63,7 +63,8 @@ try {
   assert(await header.locator('.studio-profile .studio-popover').getByRole('button',{name:'Profile & AI',exact:true}).isDisabled());
   assert(await header.getByRole('button',{name:'Sign out of Studio',exact:true}).isDisabled());
   await header.getByRole('button',{name:'App account settings',exact:true}).click();
-  await page.getByText('Edit Profile',{exact:true}).waitFor();
+  await page.getByText('Default Language',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Cancel',exact:true}).waitFor();
   await page.getByRole('button',{name:'Cancel',exact:true}).click();
   await header.getByRole('button',{name:'Appearance',exact:true}).click();
   await header.getByRole('combobox',{name:'Appearance',exact:true}).selectOption('classic');
