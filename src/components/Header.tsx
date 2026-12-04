@@ -1,47 +1,74 @@
 'use client';
 
+import { useEffect, useRef, useState, type DetailedHTMLProps, type HTMLAttributes } from 'react';
 import { useAppStore } from '@/store/useAppStore';
 import { useI18n } from './I18nProvider';
+import { LOCALES, type Locale } from '@/lib/i18n';
+import { THEMES, type AppTheme } from '@/lib/profile';
+
+type HeaderHost = HTMLElement & { configuration?: Record<string, unknown> };
+
+declare module 'react' {
+  // React custom-element types require intrinsic namespace augmentation.
+  // eslint-disable-next-line @typescript-eslint/no-namespace
+  namespace JSX {
+    interface IntrinsicElements {
+      'subtext-studio-header': DetailedHTMLProps<HTMLAttributes<HeaderHost>, HeaderHost>;
+    }
+  }
+}
 
 export default function Header() {
-  const user = useAppStore((s) => s.user);
-  const signOut = useAppStore((s) => s.signOut);
-  const setShowProfileEditor = useAppStore((s) => s.setShowProfileEditor);
-  const { t } = useI18n();
+  const host = useRef<HeaderHost | null>(null);
+  const { user, profile, showProfileEditor, authLoading, phase, signOut, saveProfile, setShowProfileEditor } = useAppStore();
+  const { locale, setLocale } = useI18n();
+  const [theme, setTheme] = useState<AppTheme>('dark');
 
-  if (!user) return null;
+  useEffect(() => {
+    const sync = () => setTheme((document.documentElement.getAttribute('data-theme') || 'dark') as AppTheme);
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => observer.disconnect();
+  }, []);
 
-  return (
-    <header className="flex justify-center pb-4 mb-6 sm:mb-8">
-      <div className="flex items-center gap-2.5 flex-wrap justify-center">
-        {user.picture && (
-          <img
-            src={user.picture}
-            alt=""
-            className="w-5 h-5 rounded-full opacity-80"
-            referrerPolicy="no-referrer"
-          />
-        )}
-        <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-ink-faint">
-          {user.name || user.email}
-        </span>
-        <span className="text-rule">&middot;</span>
-        <button
-          onClick={() => setShowProfileEditor(true)}
-          className="font-mono text-[9px] uppercase tracking-[0.14em] text-ink-faint
-                     hover:text-vermillion transition-colors duration-200 cursor-pointer"
-        >
-          profile
-        </button>
-        <span className="text-rule">&middot;</span>
-        <button
-          onClick={signOut}
-          className="font-mono text-[9px] uppercase tracking-[0.14em] text-ink-faint
-                     hover:text-vermillion transition-colors duration-200 cursor-pointer"
-        >
-          {t('header.signOut')}
-        </button>
-      </div>
-    </header>
-  );
+  useEffect(() => {
+    let active = true;
+    const update = () => {
+      if (!active || !host.current) return;
+      host.current.configuration = {
+        appId: 'subtext', appUrl: location.origin,
+        identity: { name: 'Subtext', home: '/', subtitle: 'Meaning beneath the image' },
+        pageKey: showProfileEditor ? '/profile' : '/workspace',
+        contextMode: window.parent !== window ? 'embedded' : 'normal',
+        embeddedControls: ['language'],
+        navigation: user ? [{
+          id: 'workspace', label: 'Image workspace', active: !showProfileEditor,
+          run: () => setShowProfileEditor(false),
+        }] : [],
+        language: {
+          value: locale, options: LOCALES.map(l => ({ value: l.code, label: l.nativeLabel })),
+          change: (value: Locale) => setLocale(value),
+        },
+        theme: user && profile ? {
+          value: theme, options: THEMES.map(t => ({ value: t.id, label: t.label })),
+          available: !showProfileEditor,
+          reason: 'Finish editing your profile before changing appearance here.',
+          change: (value: AppTheme) => saveProfile({ ...profile, theme: value }),
+        } : undefined,
+        auth: { authenticated: !!user, identity: user ? { name: user.name || user.email } : undefined },
+        help: { available: false, reason: 'Contextual Help is not connected in this application (U11).' },
+        feedback: { available: false, reason: 'BugFix reporting is not connected in this application (U09).' },
+        profile: { available: false, reason: 'Central Profile & AI is not connected (U06/U07). Native preferences are under App account settings.' },
+        accountSettings: user ? { open: () => setShowProfileEditor(true) } : undefined,
+        logoutApp: user ? { open: signOut } : undefined,
+        logoutStudio: user ? { available: false, reason: 'Verified Studio-wide logout is not connected (U03).' } : undefined,
+        login: !user ? { available: !authLoading, reason: 'Checking your existing session.', open: () => window.dispatchEvent(new Event('subtext:signin')) } : undefined,
+      };
+    };
+    customElements.whenDefined('subtext-studio-header').then(update);
+    return () => { active = false; };
+  }, [user, profile, showProfileEditor, authLoading, phase, locale, theme, setLocale, signOut, saveProfile, setShowProfileEditor]);
+
+  return <subtext-studio-header ref={host} className="block w-full min-w-0" />;
 }

@@ -1,0 +1,42 @@
+name: Studio U04 native header
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'public/studio-*.mjs'
+      - 'tests/studio-*.mjs'
+      - '.github/workflows/studio-u04.yml'
+      - 'package*.json'
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: node --check public/studio-header.mjs && node --test tests/studio-footer.test.mjs
+      - run: npm run build
+      - run: npm install --prefix /tmp/studio-browser --no-save playwright
+      - name: Test native public and synthetic identity views
+        env:
+          STUDIO_BROWSER_DRIVER: /tmp/studio-browser/node_modules/playwright/index.mjs
+        run: |
+          npm run start > /tmp/subtext-server.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:3000/ >/dev/null && break
+            sleep 1
+          done
+          node tests/studio-header-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: subtext-u04-native
+          path: u04-evidence/

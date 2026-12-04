@@ -64,6 +64,7 @@ function AppContent() {
   if (!user) {
     return (
       <div className="relative z-[1] w-full">
+        <Header />
         <LandingHero />
         <Footer />
       </div>
@@ -83,7 +84,7 @@ function AppContent() {
   return (
     <>
       {showHeader && (
-        <div className="relative z-[1] w-full max-w-[900px] px-5 sm:px-10 pt-8 sm:pt-14">
+        <div className="relative z-[1] w-full min-w-0">
           <Header />
         </div>
       )}

@@ -28,7 +28,8 @@ export default function RootLayout({
     <html lang="en" className={`${fraunces.variable} ${jetbrains.variable}`}>
       <head>
         <link rel="stylesheet" href="https://oauth.skoonline.org/sdk/studio.css" />
-        <script type="module" src="/studio-footer.mjs" />
+        <script async type="module" src="/studio-footer.mjs" />
+        <script async type="module" src="/studio-header.mjs" />
       </head>
       <body className="min-h-screen antialiased flex flex-col items-center">{children}</body>
     </html>
