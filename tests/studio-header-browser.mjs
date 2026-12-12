@@ -22,7 +22,7 @@ try {
    if (/generate|tts|upload|movie/.test(path)) throw Error('Unexpected paid/content request: '+path);
    return route.fulfill({ json:{ ok:true } });
   });
-  await context.route('**/auth/studio**', route => route.fulfill({ contentType:'text/html', body:'<!doctype html><title>Synthetic central sign-in handoff</title><p>Sign-in navigation fixture</p>' }));
+  await context.route('**/auth/studio**', route => new URL(route.request().url()).searchParams.get('automatic') === '1' ? route.fulfill({ status:302, headers:{ location:base+'/?login=anonymous' }, body:'' }) : route.fulfill({ contentType:'text/html', body:'<!doctype html><title>Synthetic central sign-in handoff</title><p>Sign-in navigation fixture</p>' }));
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
