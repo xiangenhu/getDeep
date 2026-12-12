@@ -26,9 +26,10 @@ try {
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
+  const requestsFailed=[];page.on('requestfailed', request=>requestsFailed.push({url:request.url(),error:request.failure()?.errorText}));
   await page.goto(base);
   const header = page.locator('header.studio-header');
-  await header.waitFor();
+  try { await header.waitFor(); } catch (error) { console.log(JSON.stringify({ width, errors, requestsFailed, location:page.url(), hosts:await page.locator('subtext-studio-header').count(), body:(await page.locator('body').innerText()).slice(0,1500) }));await page.screenshot({path:'u04-evidence/subtext-failed-'+width+'.png'});throw error; }
   await page.getByRole('button', { name:'Sign in with Studio', exact:true }).waitFor();
   assert.equal(await header.count(),1);
   assert.equal(await page.locator('footer.studio-footer').count(),1);
