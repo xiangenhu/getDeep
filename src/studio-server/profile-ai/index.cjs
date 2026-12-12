@@ -137,7 +137,7 @@ function makeProfileAI({ env = process.env, client, store, sessions, now = Date.
     return task;
   }
   function publicSettings(data) {
-    const profiles = Array.isArray(data.connections) ? data.connections : data.providers || [];
+    const profiles=[...(Array.isArray(data.connections)?data.connections:data.providers||[]),...(data.hosted||[]).map(p=>({...p,id:String(p.id).startsWith('hosted:')?p.id:'hosted:'+p.id,source:'hosted'}))];
     const providers = profiles
       .filter((p) => capabilities.includes(p.capability || 'text'))
       .map((p) => ({
@@ -181,7 +181,7 @@ function makeProfileAI({ env = process.env, client, store, sessions, now = Date.
       };
     const result = publicSettings(await sdk().connections(await access(owner)));
     if (saved.syncPending) result.message = 'AI execution is paused because the last settings update was not confirmed. Save again or reconnect to authorize the displayed choices.';
-    return result;
+    if(saved.proxyBlocked)result.message='Hosted text operation '+saved.proxyOperation?.requestId+' requires inspection before explicit settings resave.';return result;
   }
   async function invalidate(owner) {
     return mutate(owner, current => ({ ...current, version: current.version + 1, runtimes: {}, syncPending: true, updateId: null }));
@@ -200,6 +200,12 @@ function makeProfileAI({ env = process.env, client, store, sessions, now = Date.
       const explicit = data.capacityConfiguration?.capacities && Object.hasOwn(data.capacityConfiguration.capacities, capability);
       const id = explicit ? data.capacityConfiguration.capacities[capability].defaultConnectionId : data.routing?.[capability]?.primary || data.defaults?.[capability] || (capability === 'text' ? data.defaultConnection : null);
       if (!id) continue;
+      const candidate=[...(data.connections||data.providers||[]),...(data.hosted||[]).map(p=>({...p,id:String(p.id).startsWith('hosted:')?p.id:'hosted:'+p.id,source:'hosted'})),...(data.capacityConfiguration?.connections||[])].find(c=>c.id===id);
+      if(String(id).startsWith('hosted:')||candidate?.source==='hosted'){
+        if(capability!=='text')throw fail(409,'Hosted speech has no approved central media accounting route. Choose an authorized personal speech connection.');
+        if(!candidate||candidate.available===false||(candidate.capability||'text')!=='text')throw fail(409,'The selected hosted text connection is unavailable.');
+        runtimes.text={appId:env.PROXY_CLIENT_ID,execution:'proxy',revision:data.capacityConfiguration?.revision,connection:{id,model:candidate.model||id,provider:candidate.provider||'hosted',capability:'text',maxTokens:candidate.maxTokens||8192}};continue;
+      }
       const runtime = await sdk().exportConnection(token, id), c = runtime.connection;
       if (runtime.appId !== env.PROXY_CLIENT_ID || runtime.execution !== 'direct' || runtime.credentialStorage !== 'application' || runtime.expiresAt !== null || !c?.apiKey || (c.capability || 'text') !== capability || String(c.id || id).startsWith('hosted:')) throw fail(409, 'Authorize durable personal ' + capability + ' execution before using this application.');
       const endpoint = new URL(c.endpoint);
@@ -209,7 +215,7 @@ function makeProfileAI({ env = process.env, client, store, sessions, now = Date.
     await mutate(owner, (current) => {
       if (current.version !== before.version || current.updateId !== updateId)
         throw fail(409, 'AI access changed during setup. Refresh and try again.');
-      return { ...current, runtimes, syncPending: false, updateId: null, updatedAt: new Date(now()).toISOString() };
+      return { ...current, runtimes, proxyBlocked:false, proxyOperation:null, syncPending: false, updateId: null, updatedAt: new Date(now()).toISOString() };
     });
     return publicSettings(data);
   }
@@ -314,6 +320,23 @@ function makeProfileAI({ env = process.env, client, store, sessions, now = Date.
     await mutate(owner, (current) => ({ version: current.version + 1, disconnected: true }));
     return { configured, linked: false, providers: [] };
   }
+  async function proxyText(owner,input){
+    const snapshot=(await read(owner)).value;
+    if(snapshot.syncPending||snapshot.proxyBlocked||snapshot.runtimes?.text?.execution!=='proxy')throw fail(409,'The previous hosted operation is unresolved. Inspect its status and explicitly confirm settings before generating again.');
+    const token=await access(owner),requestId=typeof sdk().requestId==='function'?sdk().requestId():new Date().toISOString().slice(0,7)+'_'+crypto.randomUUID();
+    await mutate(owner,current=>{if(current.version!==snapshot.version||current.syncPending||current.proxyBlocked)throw fail(409,'AI settings changed. Refresh before generating.');return {...current,proxyBlocked:true,proxyOperation:{requestId,state:'pending',connection:snapshot.runtimes.text.connection.id,startedAt:new Date(now()).toISOString()}};});
+    try{
+      const result=await sdk().request('/v1/chat/completions',{accessToken:token,method:'POST',body:{messages:input.messages,connection:snapshot.runtimes.text.connection.id,maxTokens:input.maxTokens,requestId}});
+      if(typeof result.content!=='string')throw fail(502,'The hosted response was incomplete. Inspect the recorded operation before another generation.');
+      await mutate(owner,current=>current.proxyOperation?.requestId===requestId?{...current,proxyBlocked:result.state!=='completed',proxyOperation:{...current.proxyOperation,state:result.state||'uncertain',usage:result.usage||null}}:current);
+      return result;
+    }catch(error){
+      let observed;try{observed=await sdk().operation(token,requestId);}catch{}
+      await mutate(owner,current=>current.proxyOperation?.requestId===requestId?{...current,proxyBlocked:true,proxyOperation:{...current.proxyOperation,state:observed?.state||'uncertain',inspected:true}}:current);
+      const failure=fail(409,'Hosted execution was not safely confirmed. Operation '+requestId+' was inspected; no retry or fallback was attempted. Check Profile & AI before explicitly saving settings again.');failure.requestId=requestId;throw failure;
+    }
+  }
+
   async function runtime(owner, capability = 'text') {
     if (!configured || !owner) return null;
     const saved = (await read(owner)).value;
@@ -321,7 +344,7 @@ function makeProfileAI({ env = process.env, client, store, sessions, now = Date.
     if (saved.syncPending) throw fail(409, 'Save or reconnect the displayed AI choices before generating; the previous update was not confirmed.');
     if (!saved.runtimes?.[capability])
       throw fail(409, 'Select a personal model for this capacity in Profile & AI before generating.');
-    return saved.runtimes[capability];
+    const selected=saved.runtimes[capability];return selected.execution==='proxy'?{...selected,proxyComplete:input=>proxyText(owner,input)}:selected;
   }
   function install(app, { requireAuth } = {}) {
     const route = (fn) => async (req, res) => {

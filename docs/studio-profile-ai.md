@@ -13,3 +13,7 @@ Guests use the canonical resettable browser/app identifier and central status/ex
 All email paths use registered confidential-client SMTP with plain `to`, `subject`, `body`, `requestId` and an exact success receipt. Panel loading sends no mail. The existing share action sends only after the signed-in user explicitly chooses a recipient; browser-supplied gateway tokens and HTML are not forwarded.
 
 Validation uses mocked account, consent, persistence, independent text/speech selection, callback replay, origin checks, SMTP receipt, revocation, selected personal vision/speech protocols, guest quota exhaustion, unsupported guest vision and no-fallback behavior. No real email or paid model call is made. Production sign-in, save/reload, actual provider access, deployment and central guest-vision model/policy require separate verification.
+
+## Authenticated hosted text
+
+A saved authorized hosted text choice uses the central owner-grant text transport, without exported hosted keys or app-key fallback. An encrypted operation marker and SDK month-prefixed request ID precede dispatch. Uncertain outcomes are inspected through central operation status and block text execution until explicit settings confirmation; no automatic replay occurs. Hosted image-aware and speech accounting remain unsupported and are rejected before model execution. Personal vision/speech and independently funded guest choices keep their existing routes.
