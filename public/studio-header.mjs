@@ -1,18 +1,41 @@
 // Native lifecycle only. The gateway renders and owns the shared interface.
-import { mountStudioHeader, mountGoogleSignIn } from 'https://oauth.skoonline.org/sdk/studio.js';
+import { mountStudioHeader, mountGoogleSignIn, mountAccountLauncher, openGenAISetup, completeStudioSession, recognizeStudioSession, markStudioApplicationSignOut } from 'https://oauth.skoonline.org/sdk/studio.js';
 
 if (!customElements.get('subtext-studio-header')) {
   customElements.define('subtext-studio-header', class extends HTMLElement {
     #config;
     #header;
+    #account;
+    #accountHost;
+    #open = () => this.#account?.open();
+    #studioLogout = () => this.#signOut('studio');
+    async #api(path, body, method = body === undefined ? 'GET' : 'POST') {
+      const response = await fetch(path, { method, credentials: 'same-origin', headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      const value = await response.json(); if (!response.ok) throw Object.assign(Error(value.error || 'Studio settings are unavailable.'), { localSignedOut: value.localSignedOut === true }); return value;
+    }
+    async #signOut(scope) { try { await this.#api('/api/studio/logout' + (scope === 'studio' ? '/studio' : ''), {}); } catch (error) { if (!error.localSignedOut) throw error; } markStudioApplicationSignOut({ appId: 'subtext', confirmed: true }); location.assign('/'); }
+    #syncAccount() {
+      if (!this.#config.auth?.authenticated) { this.#account?.destroy(); this.#account = undefined; this.#accountHost?.remove(); this.#accountHost = undefined; return; }
+      if (this.#account) return;
+      this.#accountHost = document.createElement('div'); document.body.append(this.#accountHost);
+      this.#account = mountAccountLauncher(this.#accountHost, { launcher: false, showOverallSetup: false,
+        account: { load: () => this.#api('/api/studio/account') },
+        genai: { capabilities: ['text', 'speech'], load: () => this.#api('/api/studio/genai/settings'), refreshConnections: () => this.#api('/api/studio/genai/settings'), saveCapacities: value => this.#api('/api/studio/genai/capacities', value, 'PUT'), select: (connection, capability) => this.#api('/api/studio/genai/selection', { connection, capability }, 'PUT'), disconnect: () => this.#api('/api/studio/genai/connection', {}, 'DELETE'), connect: async (setup = {}) => openGenAISetup({ handoff: await this.#api('/api/studio/genai/connect', {}), container: setup.container, signal: setup.signal, onReady: setup.onReady, gatewayOrigin: 'https://oauth.skoonline.org', t: value => value }) },
+        smtp: { load: () => this.#api('/api/studio/smtp/status'), actions: [{ label: 'Email me a test', run: () => this.#api('/api/studio/smtp/test', { requestId: crypto.randomUUID() }) }] },
+      });
+    }
     set configuration(value) { this.#config = value; this.#sync(); }
     get configuration() { return this.#config; }
-    connectedCallback() { this.#sync(); }
-    disconnectedCallback() { this.#header?.destroy(); this.#header = undefined; }
+    connectedCallback() { this.addEventListener('subtext:profile-ai', this.#open); this.addEventListener('subtext:logout-studio', this.#studioLogout); this.#sync(); }
+    disconnectedCallback() { this.#header?.destroy(); this.#header = undefined; this.#account?.destroy(); this.#account = undefined; this.#accountHost?.remove(); this.removeEventListener('subtext:profile-ai', this.#open); this.removeEventListener('subtext:logout-studio', this.#studioLogout); }
     #sync() {
       if (!this.isConnected || !this.#config) return;
-      if (this.#header) this.#header.update(this.#config);
-      else this.#header = mountStudioHeader(this, this.#config);
+      this.#syncAccount();
+      const configuration = { ...this.#config, ...(this.#config.auth?.authenticated ? { logoutApp: { open: () => this.#signOut('application') }, logoutStudio: { open: () => this.#signOut('studio') } } : {}) };
+      if (this.#header) this.#header.update(configuration);
+      else this.#header = mountStudioHeader(this, configuration);
+      if (this.#config.auth?.authenticated) completeStudioSession({ appId: 'subtext', sessionStatus: 'authenticated' });
+      else if (!this.#config.sessionChecking) recognizeStudioSession({ appId: 'subtext', sessionStatus: 'anonymous', eligible: true, startUrl: '/auth/studio' });
     }
   });
 }

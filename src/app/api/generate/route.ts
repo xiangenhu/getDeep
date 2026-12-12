@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
     console.error('Generate error:', err);
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Generation failed' },
-      { status: 500 }
+      { status: (err as { status?: number }).status || 500 }
     );
   }
 }

@@ -59,16 +59,17 @@ export default function Header() {
         auth: { authenticated: !!user, identity: user ? { name: user.name || user.email } : undefined },
         help: { available: false, reason: 'Contextual Help is not connected in this application (U11).' },
         feedback: { available: false, reason: 'BugFix reporting is not connected in this application (U09).' },
-        profile: { available: false, reason: 'Central Profile & AI is not connected (U06/U07). Native preferences are under App account settings.' },
+        profile: user ? { open: () => host.current?.dispatchEvent(new Event('subtext:profile-ai')) } : { available: false, reason: 'Sign in through the Studio account to configure personal AI.' },
+        sessionChecking: authLoading,
         accountSettings: user ? { open: () => setShowProfileEditor(true) } : undefined,
         logoutApp: user ? { open: signOut } : undefined,
-        logoutStudio: user ? { available: false, reason: 'Verified Studio-wide logout is not connected (U03).' } : undefined,
-        login: !user ? { available: !authLoading, reason: 'Checking your existing session.', open: () => window.dispatchEvent(new Event('subtext:signin')) } : undefined,
+        logoutStudio: user ? { open: () => host.current?.dispatchEvent(new Event('subtext:logout-studio')) } : undefined,
+        login: !user ? { available: !authLoading, reason: 'Checking your existing session.', open: () => location.assign('/auth/studio') } : undefined,
       };
     };
     customElements.whenDefined('subtext-studio-header').then(update);
     return () => { active = false; };
   }, [user, profile, showProfileEditor, authLoading, phase, locale, theme, setLocale, signOut, saveProfile, setShowProfileEditor]);
 
-  return <subtext-studio-header ref={host} className="block w-full min-w-0" />;
+  return <subtext-studio-header ref={host} className="relative z-[100] block w-full min-w-0" />;
 }

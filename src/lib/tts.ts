@@ -1,3 +1,5 @@
+import { studioConfigured } from './studio-server';
+import { studioAI } from './studio-ai';
 import { TONE } from './taxonomies';
 
 // Map each tone cluster to an OpenAI voice whose timbre fits the register.
@@ -37,12 +39,15 @@ export function buildTTSParams(
   return { voice, instructions };
 }
 
+export interface SpeechClip { buffer: Buffer; contentType: string; extension: string }
+
 // Synthesize one clip and return the raw mp3 bytes (null if TTS isn't configured or fails).
 export async function synthesizeSpeech(
   text: string,
   voice: string,
   instructions: string
-): Promise<Buffer | null> {
+): Promise<SpeechClip | null> {
+  if (studioConfigured()) return (await studioAI()).speech(text, voice, instructions);
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) return null;
 
@@ -61,5 +66,5 @@ export async function synthesizeSpeech(
     console.error('[TTS] OpenAI error:', res.status, (await res.text()).slice(0, 200));
     return null;
   }
-  return Buffer.from(await res.arrayBuffer());
+  return { buffer: Buffer.from(await res.arrayBuffer()), contentType: 'audio/mpeg', extension: 'mp3' };
 }

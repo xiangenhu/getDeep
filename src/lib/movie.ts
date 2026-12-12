@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { studioConfigured } from './studio-server';
 import { generateContent } from './anthropic';
 import { buildTTSParams, synthesizeSpeech } from './tts';
 import { downloadAsBuffer, saveBuffer, saveJSON, loadJSON, listSubfolders } from './gcs';
@@ -9,6 +10,7 @@ export const POOL_SIZE = 5;
 const BASE_DURATION = 30;
 
 export interface MovieInput {
+  studioScope?: string; // Server-derived owner/model scope; never accepted from browser input.
   imageHash: string; // content hash of the photo — the key that makes the same photo reuse its pool
   imageGcsPath: string; // where the photo bytes live, e.g. uploads/abc.jpg
   mediaType: string;
@@ -60,12 +62,14 @@ function segStartTimes(dur: number, count: number): number[] {
 export function computeConfigHash(input: {
   recipe: string;
   imageHash: string;
+  studioScope?: string;
   language: string;
   background?: string;
   goal?: string;
   customVoice?: string;
 }): string {
   const key = [
+    input.studioScope || 'legacy',
     input.recipe,
     input.imageHash,
     input.language,
@@ -110,6 +114,7 @@ export async function bakeMovie(input: MovieInput): Promise<MovieData> {
   const customVoice = input.config.voice === 'custom' ? input.customVoice : undefined;
   const { voice, instructions } = buildTTSParams(tone, customVoice);
 
+  if (studioConfigured() && segments.some(segment => segment.length > 4096)) throw Object.assign(Error('A narration segment exceeds 4096 characters. Shorten the message before requesting speech.'), { status: 400 });
   const clips = await Promise.all(segments.map((seg) => synthesizeSpeech(seg, voice, instructions)));
 
   const voiceFiles: (string | null)[] = [];
@@ -117,10 +122,10 @@ export async function bakeMovie(input: MovieInput): Promise<MovieData> {
   for (let i = 0; i < segments.length; i++) {
     const buf = clips[i];
     if (buf) {
-      const path = `${folder}/voice-${i}.mp3`;
-      await saveBuffer(path, buf, 'audio/mpeg');
+      const path = `${folder}/voice-${i}.${buf.extension}`;
+      await saveBuffer(path, buf.buffer, buf.contentType);
       voiceFiles.push(path);
-      voiceDataUris.push(`data:audio/mpeg;base64,${buf.toString('base64')}`);
+      voiceDataUris.push(`data:${buf.contentType};base64,${buf.buffer.toString('base64')}`);
     } else {
       voiceFiles.push(null);
       voiceDataUris.push(null);

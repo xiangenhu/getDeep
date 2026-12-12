@@ -12,7 +12,7 @@ import ProfileEditor from '@/components/ProfileEditor';
 import Workspace from '@/components/Workspace';
 
 function AppContent() {
-  const { user, authLoading, showProfileEditor, profileLoading, phase } = useAppStore();
+  const { user, guestMode, authLoading, showProfileEditor, profileLoading, phase } = useAppStore();
   const setAuth = useAppStore((s) => s.setAuth);
   const setAuthLoading = useAppStore((s) => s.setAuthLoading);
   const loadProfile = useAppStore((s) => s.loadProfile);
@@ -61,7 +61,7 @@ function AppContent() {
     );
   }
 
-  if (!user) {
+  if (!user && !guestMode) {
     return (
       <div className="relative z-[1] w-full">
         <Header />
@@ -84,7 +84,7 @@ function AppContent() {
   return (
     <>
       {showHeader && (
-        <div className="relative z-[1] w-full min-w-0">
+        <div className="relative z-[100] w-full min-w-0">
           <Header />
         </div>
       )}

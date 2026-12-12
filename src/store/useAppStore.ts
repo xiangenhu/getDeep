@@ -7,13 +7,15 @@ import { TONE, AUDIENCE, CONTEXT, VOICE } from '@/lib/taxonomies';
 import { track, VERBS, ACTIVITIES } from '@/lib/xapi';
 import { buildRecipeString } from '@/lib/taxonomies';
 import type { Locale } from '@/lib/i18n';
-import type { UserProfile, AppTheme } from '@/lib/profile';
+import type { UserProfile } from '@/lib/profile';
 import { applyTheme, fetchProfile, saveProfileToServer } from '@/lib/profile';
 
 interface AppState {
   user: AuthUser | null;
   authToken: string | null;
   authLoading: boolean;
+  guestMode: boolean;
+  setGuestMode: (value: boolean) => void;
   profile: UserProfile | null;
   profileLoading: boolean;
   showProfileEditor: boolean;
@@ -70,6 +72,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   user: null,
   authToken: null,
   authLoading: true,
+  guestMode: false,
+  setGuestMode: (value) => set({ guestMode: value, showProfileEditor: false, phase: 'landing' }),
   profile: null,
   profileLoading: false,
   showProfileEditor: false,
@@ -93,7 +97,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   isSuggesting: false,
 
   setAuth: (user, token) => {
-    set({ user, authToken: token, authLoading: false });
+    set({ user, authToken: token, authLoading: false, guestMode: false });
     track(user.email, VERBS.launched, ACTIVITIES.app);
   },
 
@@ -129,9 +133,9 @@ export const useAppStore = create<AppState>((set, get) => ({
     const { user, profile: existing } = get();
     if (!user) return;
     const merged = { ...existing, ...profile };
+    await saveProfileToServer(user.email, merged);
     applyTheme(merged.theme);
     set({ profile: merged, showProfileEditor: false, selectedLanguage: merged.defaultLanguage });
-    await saveProfileToServer(user.email, merged);
   },
 
   setShowProfileEditor: (show) => set({ showProfileEditor: show }),
@@ -146,6 +150,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({
       user: null,
       authToken: null,
+      guestMode: false,
       authLoading: false,
       profile: null,
       showProfileEditor: false,

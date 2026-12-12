@@ -32,9 +32,10 @@ export async function fetchProfile(email: string): Promise<UserProfile | null> {
 }
 
 export async function saveProfileToServer(email: string, profile: UserProfile): Promise<void> {
-  await fetch('/api/profile', {
+  const response = await fetch('/api/profile', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, profile }),
   });
+  if (!response.ok) throw Error('Your profile could not be saved. Please retry.');
 }
