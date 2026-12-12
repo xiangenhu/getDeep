@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createExecution} from '../src/studio-server/execution.mjs';
+const origin='https://subtext.example.test';
+const request={headers:{origin,cookie:'subtext-studio-guest=fixture-browser-123456789'}};
+const retained=capability=>({appId:'subtext-fixture',revision:3,execution:'direct',credentialStorage:'application',expiresAt:null,connection:{id:capability+'-chosen',provider:'openai',model:capability==='speech'?'speech-chosen':'vision-chosen',capability,endpoint:'https://api.openai.com/v1',apiKey:'mock-private-key',maxTokens:8192,settings:capability==='speech'?{voice:'alloy',format:'wav'}:{}}});
+const bridgeFor=(overrides={})=>({originCheck:req=>assert.equal(req.headers.origin,origin),user:async()=>({subject:'alice'}),local:()=>null,profile:{runtime:async(_owner,capability)=>retained(capability)},call:async()=>{throw Error('No central inference for personal credentials');},...overrides});
+test('personal image understanding uses the retained text model and correct vision protocol without a gateway execution call',async()=>{
+ let call;
+ const ai=createExecution({bridge:bridgeFor(),request,transport:endpoint=>async(url,options)=>{call={endpoint,url,options,body:JSON.parse(options.body)};return Response.json({choices:[{message:{content:'{"description":"A tree"}'},finish_reason:'stop'}]});}});
+ const answer=await ai.text('Describe the supplied image.',[{type:'image',source:{media_type:'image/png',data:'aW1hZ2U='}},{type:'text',text:'Return JSON.'}]);
+ assert.equal(answer,'{"description":"A tree"}');assert.equal(call.body.model,'vision-chosen');assert.equal(call.body.messages[1].content[0].type,'image_url');assert.equal(call.body.messages[1].content[0].image_url.url,'data:image/png;base64,aW1hZ2U=');assert.equal(call.options.headers.Authorization,'Bearer mock-private-key');assert.equal(call.options.redirect,'error');
+});
+test('personal speech uses its independent chosen model/format and supplies genuine audio metadata',async()=>{
+ let body;
+ const ai=createExecution({bridge:bridgeFor(),request,transport:()=>async(_url,options)=>{body=JSON.parse(options.body);return new Response(Buffer.from('mock-audio-bytes'));}});
+ const clip=await ai.speech('An explicit narration.','sage','Read slowly.');assert.equal(body.model,'speech-chosen');assert.equal(body.voice,'alloy');assert.equal(body.response_format,'wav');assert.equal(clip.contentType,'audio/wav');assert.equal(clip.extension,'wav');assert.equal(clip.buffer.toString(),'mock-audio-bytes');
+});
+test('personal provider failures, truncation and missing capacity never use a fallback or retry',async()=>{
+ let calls=0;
+ const ai=createExecution({bridge:bridgeFor(),request,transport:()=>async()=>{calls++;return new Response('not logged provider content',{status:429});}});
+ await assert.rejects(ai.text('system','input'),/No automatic fallback/);assert.equal(calls,1);
+ const truncated=createExecution({bridge:bridgeFor(),request,transport:()=>async()=>Response.json({choices:[{message:{content:'partial'},finish_reason:'length'}]})});await assert.rejects(truncated.text('system','input'),/incomplete output/);
+ const missing=createExecution({bridge:bridgeFor({profile:{runtime:async()=>null}}),request});await assert.rejects(missing.speech('hello','alloy',''),/Profile & AI/);
+});
+test('guest status and execution enforce the central allowance and cannot claim unsupported image understanding',async()=>{
+ const calls=[];let exhausted=false;
+ const bridge=bridgeFor({user:async()=>null,call:async(path,body)=>{calls.push({path,body});if(path.endsWith('/status'))return{available:!exhausted,reason:exhausted?'guest_token_limit':null,model:'central-model',maxTokens:1000};return{content:'Central guest text',truncated:false,usage:{input:5,output:3}};}});
+ const ai=createExecution({bridge,request});assert.equal(await ai.text('system','input'),'Central guest text');assert.equal(calls.filter(c=>c.path.endsWith('/execute')).length,1);assert.equal(calls.at(-1).body.guestId,'fixture-browser-123456789');
+ await assert.rejects(ai.text('system',[{type:'image',source:{media_type:'image/png',data:'aW1hZ2U='}}]),/image understanding is not connected/);assert.equal(calls.filter(c=>c.path.endsWith('/execute')).length,1);
+ exhausted=true;await assert.rejects(ai.text('system','input'),e=>e.status===429);assert.equal(calls.filter(c=>c.path.endsWith('/execute')).length,1);
+});
+test('guest speech sends only bounded input and validates centrally returned format and audio bytes',async()=>{
+ let sent;
+ const bridge=bridgeFor({user:async()=>null,call:async(path,body)=>{if(path.endsWith('/status'))return{available:true,model:'speech-guest'};sent=body;return{output:{format:'mp3',audio:Buffer.from('mock-central-audio').toString('base64')}};}});
+ const result=await createExecution({bridge,request}).speech('Hello guest.','ignored-by-central','central owns settings');assert.deepEqual(sent.input,{input:'Hello guest.'});assert.equal(sent.capability,'speech');assert.equal(result.contentType,'audio/mpeg');
+});
+test('revoked central identities do not downgrade to guest charges and cache scopes are isolated by owner/model',async()=>{
+ const revoked=createExecution({bridge:bridgeFor({user:async()=>null,local:()=>({subject:'expired'})}),request});await assert.rejects(revoked.text('system','input'),e=>e.status===401);
+ const alice=await createExecution({bridge:bridgeFor(),request}).scope();const bob=await createExecution({bridge:bridgeFor({user:async()=>({subject:'bob'})}),request}).scope();assert.notEqual(alice,bob);assert(!alice.includes('mock-private-key'));
+});

@@ -56,7 +56,7 @@ test('mocked SDK lifecycle, locale, disconnect and failed mount', async () => {
 test('public showcase is self-contained and lasts exactly two minutes', () => {
  const facts=readFileSync(new URL('../public/factsheet.html',import.meta.url),'utf8');
  const teaser=readFileSync(new URL('../public/teasers/about.html',import.meta.url),'utf8');
- for(const section of ['Theory','Technology','Applications','Impacts'])assert.ok(facts.includes('<h2>'+section+'</h2>'));
+ for(const section of ['Theory','Technology','Applications','Impacts'])assert.match(facts,new RegExp('<h2\\b[^>]*>\\s*'+section+'\\s*</h2>'));
  assert.equal([...teaser.matchAll(/data-dur="(\d+)"/g)].reduce((sum,m)=>sum+Number(m[1]),0),120);
  assert.match(teaser,/requestAnimationFrame/);assert.match(teaser,/prefers-reduced-motion/);
  assert.match(teaser,/href="\/factsheet.html"/);assert.match(teaser,/href="\/"/);

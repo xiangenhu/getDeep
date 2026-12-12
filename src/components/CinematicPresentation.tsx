@@ -145,7 +145,7 @@ export default function CinematicPresentation() {
     return () => { audioElsRef.current.forEach(a => a.pause()); };
   }, []);
 
-  const tick = useCallback((timestamp: number) => {
+  const tick = useCallback(function frame(timestamp: number) {
     if (!lastTsRef.current) lastTsRef.current = timestamp;
     const delta = (timestamp - lastTsRef.current) / 1000;
     lastTsRef.current = timestamp;
@@ -188,7 +188,7 @@ export default function CinematicPresentation() {
       setCurrentTime(next);
     }
 
-    rafRef.current = requestAnimationFrame(tick);
+    rafRef.current = requestAnimationFrame(frame);
   }, []);
 
   useEffect(() => {

@@ -5,7 +5,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { useI18n } from './I18nProvider';
 
 export default function ShareButton() {
-  const { content, recipe, authToken, user } = useAppStore();
+  const { content, authToken } = useAppStore();
   const { t } = useI18n();
   const [isOpen, setIsOpen] = useState(false);
   const [email, setEmail] = useState('');
@@ -19,30 +19,6 @@ export default function ShareButton() {
     setResult(null);
 
     const subject = t('share.emailSubject', { title: content.title });
-    const htmlBody = `
-      <div style="font-family: Georgia, 'Times New Roman', serif; max-width: 600px; margin: 0 auto; padding: 40px 24px; background: #f3ede0; color: #1a1714;">
-        <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.22em; color: #a8472a; margin-bottom: 16px; font-family: monospace;">
-          ${t('presentation.eyebrow')}
-        </div>
-        <h1 style="font-size: 32px; font-weight: 300; font-style: italic; color: #7d3520; line-height: 1.15; margin-bottom: 28px;">
-          ${content.title}
-        </h1>
-        <div style="font-size: 18px; line-height: 1.65; color: #1a1714; margin-bottom: 28px; white-space: pre-wrap;">
-          ${content.message}
-        </div>
-        ${content.form_note ? `
-        <div style="padding-top: 20px; border-top: 1px solid #d0c6b1;">
-          <span style="font-style: italic; font-size: 14px; color: #4a423a;">&mdash; ${content.form_note}</span>
-        </div>` : ''}
-        ${recipe ? `
-        <div style="margin-top: 12px; font-family: monospace; font-size: 10px; text-transform: uppercase; letter-spacing: 0.2em; color: #8a7f6f;">
-          ${recipe}
-        </div>` : ''}
-        <div style="margin-top: 32px; padding-top: 16px; border-top: 1px solid #d0c6b1; font-family: monospace; font-size: 10px; text-transform: uppercase; letter-spacing: 0.18em; color: #8a7f6f;">
-          ${t('share.emailFrom')} &middot; ${user?.name || ''}
-        </div>
-      </div>
-    `;
 
     try {
       const res = await fetch('/api/send-email', {
@@ -52,8 +28,7 @@ export default function ShareButton() {
           to: email,
           subject,
           body: `${content.title}\n\n${content.message}\n\n— ${content.form_note || ''}`,
-          html: htmlBody,
-          gatewayToken: authToken,
+          requestId: crypto.randomUUID(),
         }),
       });
 
@@ -70,7 +45,7 @@ export default function ShareButton() {
     } finally {
       setSending(false);
     }
-  }, [email, content, authToken, recipe, user, t]);
+  }, [email, content, authToken, t]);
 
   if (!content || !authToken) return null;
 

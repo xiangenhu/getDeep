@@ -3,6 +3,8 @@
 // pipeline the app uses. NOTE: this endpoint is currently UNAUTHENTICATED — gate it
 // (API key / network policy) before exposing it publicly.
 import { NextRequest, NextResponse } from 'next/server';
+import { studioConfigured, currentStudioUser } from '@/lib/studio-server';
+import { studioMovieScope } from '@/lib/studio-ai';
 import crypto from 'crypto';
 import { uploadImage } from '@/lib/gcs';
 import { bakeMovie, type MovieInput } from '@/lib/movie';
@@ -135,6 +137,7 @@ export async function POST(request: NextRequest) {
     const { gcsPath } = await uploadImage(img.buffer, `api.${EXT[img.mediaType] || 'jpg'}`, img.mediaType);
 
     const input: MovieInput = {
+      ...(studioConfigured() ? { studioScope: await studioMovieScope() } : {}),
       imageHash,
       imageGcsPath: gcsPath,
       mediaType: img.mediaType,
@@ -147,7 +150,7 @@ export async function POST(request: NextRequest) {
       link: link || undefined,
       linkLabel: linkLabel || undefined,
       duration: dur,
-      email: email || 'api',
+      email: studioConfigured() ? (await currentStudioUser())?.email || 'guest' : email || 'api',
     };
 
     const movie = await bakeMovie(input);
@@ -169,7 +172,7 @@ export async function POST(request: NextRequest) {
     console.error('[api/v1/movie] error:', err);
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Movie generation failed' },
-      { status: 500 }
+      { status: (err as { status?: number }).status || 500 }
     );
   }
 }

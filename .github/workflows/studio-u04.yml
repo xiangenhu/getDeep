@@ -22,7 +22,7 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - run: node --check public/studio-header.mjs && node --test tests/studio-footer.test.mjs
+      - run: node --check public/studio-header.mjs && npm test
       - run: npm run build
       - run: npm install --prefix /tmp/studio-browser --no-save playwright
       - name: Test native public and synthetic identity views

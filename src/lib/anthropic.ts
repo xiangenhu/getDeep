@@ -1,4 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { studioConfigured } from './studio-server';
+import { studioAI } from './studio-ai';
 import type { GenerationConfig, GeneratedContent, ImageDescription, SuggestedConfig } from './types';
 import {
   buildSystemPrompt,
@@ -9,7 +11,7 @@ import {
   buildSuggestUserPrompt,
 } from './prompts';
 
-const client = new Anthropic();
+const legacyClient = () => new Anthropic();
 
 // Opus 4.7 writes the movie message and picks the highlight regions (quality matters
 // most here). The lighter analysis/config helpers stay on Sonnet 4.6 to keep the
@@ -69,7 +71,8 @@ export async function describeImage(
   mediaType: string,
   background?: string
 ): Promise<ImageDescription> {
-  const response = await client.messages.create({
+  if (studioConfigured()) return parseJSON<ImageDescription>(await (await studioAI()).text(buildDescribeSystemPrompt(background), [{ type: 'image', source: { type: 'base64', media_type: mediaType, data: imageBase64 } }, { type: 'text', text: buildDescribeUserPrompt() }]));
+  const response = await legacyClient().messages.create({
     model: HELPER_MODEL,
     max_tokens: MAX_TOKENS,
     system: buildDescribeSystemPrompt(background),
@@ -103,7 +106,8 @@ export async function suggestConfig(
   background?: string,
   goal?: string
 ): Promise<SuggestedConfig> {
-  const response = await client.messages.create({
+  if (studioConfigured()) return parseJSON<SuggestedConfig>(await (await studioAI()).text(buildSuggestSystemPrompt(), buildSuggestUserPrompt(description, background, goal)));
+  const response = await legacyClient().messages.create({
     model: HELPER_MODEL,
     max_tokens: MAX_TOKENS,
     system: buildSuggestSystemPrompt(),
@@ -128,7 +132,8 @@ export async function generateContent(
   config: GenerationConfig,
   options?: { description?: string; language?: string; background?: string; goal?: string; customVoice?: string }
 ): Promise<GeneratedContent> {
-  const response = await client.messages.create({
+  if (studioConfigured()) return parseJSON<GeneratedContent>(await (await studioAI()).text(buildSystemPrompt(config, options), [{ type: 'image', source: { type: 'base64', media_type: mediaType, data: imageBase64 } }, { type: 'text', text: buildUserPrompt() }]));
+  const response = await legacyClient().messages.create({
     model: MOVIE_MODEL,
     max_tokens: MAX_TOKENS,
     system: buildSystemPrompt(config, options),

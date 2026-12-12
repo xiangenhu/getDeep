@@ -153,7 +153,7 @@ export default function SharedCreation() {
     if (params.id) load();
   }, [params.id]);
 
-  const tick = useCallback((timestamp: number) => {
+  const tick = useCallback(function frame(timestamp: number) {
     if (!lastTsRef.current) lastTsRef.current = timestamp;
     const delta = (timestamp - lastTsRef.current) / 1000;
     lastTsRef.current = timestamp;
@@ -194,7 +194,7 @@ export default function SharedCreation() {
       timeRef.current = next;
       setCurrentTime(next);
     }
-    rafRef.current = requestAnimationFrame(tick);
+    rafRef.current = requestAnimationFrame(frame);
   }, []);
 
   useEffect(() => {

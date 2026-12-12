@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { studioConfigured, currentStudioUser } from '@/lib/studio-server';
+import { studioMovieScope } from '@/lib/studio-ai';
 import { after } from 'next/server';
 import type { GenerationConfig } from '@/lib/types';
 import {
@@ -52,6 +54,7 @@ export async function POST(request: NextRequest) {
     }
 
     const input: MovieInput = {
+      ...(studioConfigured() ? { studioScope: await studioMovieScope() } : {}),
       imageHash,
       imageGcsPath,
       mediaType: mediaType || 'image/jpeg',
@@ -64,7 +67,7 @@ export async function POST(request: NextRequest) {
       link,
       linkLabel,
       duration: typeof duration === 'number' ? duration : 30,
-      email,
+      email: studioConfigured() ? (await currentStudioUser())?.email || 'guest' : email,
     };
 
     const configHash = computeConfigHash(input);
@@ -86,7 +89,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ...movie, fromPool: false, movieUrl: `/m/${configHash}` });
     }
 
-    if (count < POOL_SIZE) {
+    if (!studioConfigured() && count < POOL_SIZE) {
       after(async () => {
         try {
           await bakeMovie(input);
@@ -101,7 +104,7 @@ export async function POST(request: NextRequest) {
     console.error('[movie] error:', err);
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Movie generation failed' },
-      { status: 500 }
+      { status: (err as { status?: number }).status || 500 }
     );
   }
 }

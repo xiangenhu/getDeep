@@ -19,6 +19,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const detected = detectLocale();
+    // Locale is browser state and is read only after hydration.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLocaleState(detected);
     setMessages(getMessages(detected));
     document.documentElement.lang = detected;

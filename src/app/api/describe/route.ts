@@ -35,7 +35,7 @@ export async function POST(request: NextRequest) {
     console.error('Describe error:', err);
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Description failed' },
-      { status: 500 }
+      { status: (err as { status?: number }).status || 500 }
     );
   }
 }

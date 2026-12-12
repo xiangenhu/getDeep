@@ -1,0 +1,184 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { makeProfileAI } = require('../src/studio-server/profile-ai/index.cjs');
+function fixture() {
+  const records = new Map(),
+    calls = [];
+  let clock = 1000,
+    tx;
+  const store = {
+    async get(k) {
+      return records.has(k) ? structuredClone(records.get(k)) : null;
+    },
+    async put(k, value, generation) {
+      const current = records.get(k);
+      if ((current?.generation || 0) !== generation)
+        throw Object.assign(Error('conflict'), { code: 412 });
+      records.set(k, { generation: generation + 1, value: structuredClone(value) });
+    },
+  };
+  const env = {
+    PROXY_CLIENT_ID: 'survey-test',
+    PROXY_CLIENT_SECRET: 'mock-private-application-secret',
+    APP_URL: 'https://survey.test',
+  };
+  let configuration = {
+    schemaVersion: '2.0.0',
+    revision: 1,
+    scope: { kind: 'application', appId: 'survey-test' },
+    connections: [],
+    capacities: {
+      text: {
+        connectionIds: ['text-a', 'text-b'],
+        defaultConnectionId: 'text-a',
+        fallbackConnectionIds: [],
+        fallbackMode: 'manual',
+      },
+    },
+  };
+  const providers = ['a', 'b'].map((id) => ({
+    id: 'text-' + id,
+    provider: 'openai',
+    model: 'model-' + id,
+    capability: 'text',
+  }));
+  const client = {
+    link: (callback, options) => {
+      calls.push({ operation: 'link', callback, options });
+      return {
+        url: 'https://oauth.skoonline.org/genai/connect?mock=1',
+        state: 's'.repeat(43),
+        verifier: 'v'.repeat(43),
+      };
+    },
+    request: async (path, options) => {
+      calls.push({ operation: 'handoff', options });
+      assert.equal(path, '/services/sso/start');
+      assert.equal(options.body.expected_email, 'alice@example.org');
+      assert.equal(options.body.studio_session, 'h'.repeat(43));
+      assert.equal(options.body.credential_storage, 'application');
+      assert.equal(options.body.setup_action, 'manage');
+      return {
+        action: 'https://oauth.skoonline.org/genai/services/sso/consume',
+        ticket: 't'.repeat(43),
+      };
+    },
+    exchange: async (value) => {
+      calls.push({ operation: 'exchange', value });
+      return {
+        access_token: 'mock-alice-access',
+        refresh_token: 'mock-alice-refresh',
+        expires_in: 3600,
+      };
+    },
+    refresh: async (value) => {
+      calls.push({ operation: 'refresh', value });
+      return {
+        access_token: 'mock-alice-access',
+        refresh_token: 'mock-rotated-refresh',
+        expires_in: 3600,
+      };
+    },
+    connections: async (token) => {
+      assert.equal(token, 'mock-alice-access');
+      return {
+        connections: [...providers, { id: 'image-a', capability: 'image' }],
+        defaults: { text: configuration.capacities.text.defaultConnectionId },
+        capacityConfiguration: structuredClone(configuration),
+      };
+    },
+    exportConnection: async (token, id) => {
+      assert.equal(token, 'mock-alice-access');
+      return {
+        appId: 'survey-test',
+        execution: 'direct',
+        credentialStorage: 'application',
+        expiresAt: null,
+        connection: {
+          ...providers.find((p) => p.id === id),
+          apiKey: 'mock-private-provider-key',
+          endpoint: 'https://api.openai.com/v1',
+        },
+      };
+    },
+    saveCapacities: async (token, value) => {
+      assert.equal(token, 'mock-alice-access');
+      calls.push({ operation: 'save', value });
+      assert.equal(value.revision, configuration.revision);
+      configuration = { ...structuredClone(value), revision: value.revision + 1 };
+    },
+    selectConnection: async (token, id, cap) => {
+      assert.equal(token, 'mock-alice-access');
+      assert.equal(cap, 'text');
+      configuration.capacities.text.defaultConnectionId = id;
+    },
+  };
+  const sessions = {
+    begin: async (req, res, value) => {
+      tx = value;
+    },
+    load: async (req) => ({ subject: req.account || 'alice' }),
+  };
+  const options = { env, client, store, sessions, now: () => clock };
+  const bridge = () => makeProfileAI(options);
+  const req = (account = 'alice') => ({
+    account,
+    user: { subject: account, email: account + '@example.org' },
+    appSession: {
+      key: 'session-' + account,
+      record: { central: { active: true, handle: 'h'.repeat(43) } },
+    },
+    query: { code: 'mock-code' },
+    get: () => 'survey.test',
+  });
+  const consent = async (api, account = 'alice') => {
+    const request = req(account);
+    await api.begin(request, {});
+    let destination;
+    await api.complete(
+      request,
+      {
+        redirect: (status, path) => {
+          assert.equal(status, 303);
+          destination = path;
+        },
+      },
+      tx,
+    );
+    return destination;
+  };
+  return {
+    bridge,
+    req,
+    consent,
+    calls,
+    records,
+    client,
+    get tx() {
+      return tx;
+    },
+    expire: () => {
+      clock += 4000000;
+    },
+  };
+}
+test('an uncertain capacity write or failed credential export cannot keep executing the previous model', async () => {
+  const f = fixture(), api = f.bridge();
+  await f.consent(api);
+  assert.equal((await api.runtime('alice')).connection.model, 'model-a');
+  const configuration = (await api.settings('alice')).capacityConfiguration;
+  configuration.capacities.text.defaultConnectionId = 'text-b';
+  const original = f.client.exportConnection;
+  f.client.exportConnection = async () => { throw Error('Mock interrupted credential export'); };
+  await assert.rejects(() => api.save('alice', configuration), /interrupted credential export/);
+  await assert.rejects(() => f.bridge().runtime('alice'), { status: 409 });
+  assert.match((await f.bridge().settings('alice')).message, /not confirmed/);
+  f.client.exportConnection = original;
+  await api.save('alice', (await api.settings('alice')).capacityConfiguration);
+  assert.equal((await f.bridge().runtime('alice')).connection.model, 'model-b');
+  const save = f.client.saveCapacities;
+  f.client.saveCapacities = async () => { throw Error('Mock lost save response'); };
+  await assert.rejects(() => api.save('alice', configuration), /lost save response/);
+  await assert.rejects(() => f.bridge().runtime('alice'), { status: 409 });
+  f.client.saveCapacities = save;
+});

@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
     console.error('Suggest error:', err);
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Suggestion failed' },
-      { status: 500 }
+      { status: (err as { status?: number }).status || 500 }
     );
   }
 }
