@@ -1,5 +1,6 @@
 import {createHash,randomUUID} from 'node:crypto';
 import directModule from './profile-ai/vendor/sko-genai/direct-execution.cjs';
+import {guestVisionParts} from './vision.mjs';
 const fail=(status,message)=>Object.assign(Error(message),{status});
 const hash=value=>createHash('sha256').update(value).digest('hex');
 const formats={mp3:{extension:'mp3',contentType:'audio/mpeg'},wav:{extension:'wav',contentType:'audio/wav'},opus:{extension:'ogg',contentType:'audio/ogg'},flac:{extension:'flac',contentType:'audio/flac'},aac:{extension:'aac',contentType:'audio/aac'}};
@@ -13,7 +14,8 @@ export function createExecution({bridge,request,transport=directModule.createPro
   return{guestId,status,scope:'guest:'+hash(guestId+':'+capability+':'+status.model)};
  }
  async function text(system,content){const b=await binding('text'),hasImage=Array.isArray(content)&&content.some(part=>part.type==='image');
-  if(b.guestId){if(hasImage)throw Object.assign(fail(409,'Guest image understanding is unavailable. Sign in and choose a vision-capable personal text model.'),{code:'guest_vision_accounting_unsupported'});const result=await bridge.call('/services/guest/execute',{guestId:b.guestId,capability:'text',messages:[{role:'system',content:system},{role:'user',content:typeof content==='string'?content:content.map(p=>p.text||'').join('\n')}],maxTokens:Math.min(8192,b.status.maxTokens||8192),requestId:randomUUID()});if(result.truncated||typeof result.content!=='string')throw fail(502,'Guest text was incomplete. No automatic retry was attempted.');return result.content;}
+  if(b.guestId){if(hasImage&&b.status.imageUnderstanding?.available!==true)throw Object.assign(fail(409,'Guest image understanding is unavailable for the configured central model. Sign in and choose a personal vision-capable text model.'),{code:b.status.imageUnderstanding?.reason||'guest_vision_accounting_unsupported'});
+    const userContent=hasImage?await guestVisionParts(content):typeof content==='string'?content:content.map(p=>p.text||'').join('\n');const result=await bridge.call('/services/guest/execute',{guestId:b.guestId,capability:'text',messages:[{role:'system',content:system},{role:'user',content:userContent}],maxTokens:Math.min(8192,b.status.maxTokens||8192),requestId:randomUUID()});if(result.truncated||typeof result.content!=='string')throw fail(502,'Guest text was incomplete. No automatic retry was attempted.');return result.content;}
   const p=b.retained.connection,anthropic=p.provider==='anthropic',azure=p.provider==='azure';
   if(azure&&!p.apiVersion)throw fail(409,'Configure an Azure API version in Profile & AI.');
   const messages=[{role:'user',content:anthropic?content:typeof content==='string'?content:content.map(part=>part.type==='image'?{type:'image_url',image_url:{url:'data:'+part.source.media_type+';base64,'+part.source.data}}:{type:'text',text:part.text})}];

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createExecution} from '../src/studio-server/execution.mjs';
+import sharp from 'sharp';
 const origin='https://subtext.example.test';
 const request={headers:{origin,cookie:'subtext-studio-guest=fixture-browser-123456789'}};
 const retained=capability=>({appId:'subtext-fixture',revision:3,execution:'direct',credentialStorage:'application',expiresAt:null,connection:{id:capability+'-chosen',provider:'openai',model:capability==='speech'?'speech-chosen':'vision-chosen',capability,endpoint:'https://api.openai.com/v1',apiKey:'mock-private-key',maxTokens:8192,settings:capability==='speech'?{voice:'alloy',format:'wav'}:{}}});
@@ -38,4 +39,20 @@ test('guest speech sends only bounded input and validates centrally returned for
 test('revoked central identities do not downgrade to guest charges and cache scopes are isolated by owner/model',async()=>{
  const revoked=createExecution({bridge:bridgeFor({user:async()=>null,local:()=>({subject:'expired'})}),request});await assert.rejects(revoked.text('system','input'),e=>e.status===401);
  const alice=await createExecution({bridge:bridgeFor(),request}).scope();const bob=await createExecution({bridge:bridgeFor({user:async()=>({subject:'bob'})}),request}).scope();assert.notEqual(alice,bob);assert(!alice.includes('mock-private-key'));
+});
+
+
+test('guest vision follows central availability and prepares a bounded analysis copy only when funded',async()=>{
+ let sent;
+ const bridge=bridgeFor({user:async()=>null,call:async(path,body)=>{if(path.endsWith('/status'))return{available:true,model:'official-funding-fixture',maxTokens:1000,imageUnderstanding:{available:true}};sent=body;return{content:'Funded image description',truncated:false};}});
+ const ai=createExecution({bridge,request});
+ const original=await sharp({create:{width:3000,height:2000,channels:3,background:{r:220,g:230,b:240}}}).png().toBuffer();
+ assert.equal(await ai.text('Describe.',[{type:'image',source:{media_type:'image/png',data:original.toString('base64')}},{type:'text',text:'Return the description.'}]),'Funded image description');
+ assert.equal(sent.messages[1].content[0].type,'image_url');assert.equal(sent.messages[1].content[0].image_url.detail,'auto');
+ const bytes=Buffer.from(sent.messages[1].content[0].image_url.url.split(',')[1],'base64'),metadata=await sharp(bytes).metadata();
+ assert.ok(metadata.width<=2048&&metadata.height<=2048&&metadata.width*metadata.height<=1048576&&bytes.length<=2*1024*1024);
+ assert.equal((await sharp(original).metadata()).width,3000);assert.equal(sent.messages[1].content[1].text,'Return the description.');
+ sent=undefined;
+ await assert.rejects(ai.text('Describe.',[{type:'image',source:{media_type:'image/png',data:Buffer.alloc(8*1024*1024+1).toString('base64')}}]),error=>error.status===413);
+ assert.equal(sent,undefined);
 });

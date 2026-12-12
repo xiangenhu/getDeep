@@ -1,5 +1,6 @@
 'use strict';
 const crypto = require('node:crypto');
+const { isDeepStrictEqual } = require('node:util');
 const { GenAIClient } = require('./vendor/sko-genai/index.cjs');
 const fail = (status, message) => Object.assign(Error(message), { status });
 const hash = (value) => crypto.createHash('sha256').update(value).digest('hex');
@@ -289,10 +290,14 @@ function makeProfileAI({ env = process.env, client, store, sessions, now = Date.
     if (
       configuration?.schemaVersion !== '2.0.0' ||
       !configuration.capacities ||
-      Object.keys(configuration.capacities).some((id) => !capabilities.includes(id))
+      (Object.keys(configuration.capacities).some((id) => !capabilities.includes(id)) && (!Array.isArray(configuration.connections) || !configuration.scope || !Number.isInteger(configuration.revision)))
     )
       throw fail(400, 'Subtext supports text/image understanding and speech only.');
     const token = await access(owner);
+    const current = (await sdk().connections(token)).capacityConfiguration;
+    if (!current?.capacities) throw fail(503, 'Refresh the authorized AI capacity document before saving.');
+    const extra = new Set([...Object.keys(current.capacities), ...Object.keys(configuration.capacities)].filter(id => !(capabilities.includes(id))));
+    if ([...extra].some(id => !isDeepStrictEqual(configuration.capacities[id], current.capacities[id]))) throw fail(400, 'This application cannot edit or remove an undeclared AI capacity. Refresh its complete saved document.');
     const pending = await invalidate(owner);
     await sdk().saveCapacities(token, configuration);
     return synchronize(owner, token, pending.version);
