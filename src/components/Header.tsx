@@ -71,5 +71,5 @@ export default function Header() {
     return () => { active = false; };
   }, [user, profile, showProfileEditor, authLoading, phase, locale, theme, setLocale, signOut, saveProfile, setShowProfileEditor]);
 
-  return <subtext-studio-header ref={host} className="block w-full min-w-0" />;
+  return <subtext-studio-header ref={host} className="relative z-[100] block w-full min-w-0" />;
 }

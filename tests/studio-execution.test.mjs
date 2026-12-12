@@ -27,7 +27,7 @@ test('guest status and execution enforce the central allowance and cannot claim 
  const calls=[];let exhausted=false;
  const bridge=bridgeFor({user:async()=>null,call:async(path,body)=>{calls.push({path,body});if(path.endsWith('/status'))return{available:!exhausted,reason:exhausted?'guest_token_limit':null,model:'central-model',maxTokens:1000};return{content:'Central guest text',truncated:false,usage:{input:5,output:3}};}});
  const ai=createExecution({bridge,request});assert.equal(await ai.text('system','input'),'Central guest text');assert.equal(calls.filter(c=>c.path.endsWith('/execute')).length,1);assert.equal(calls.at(-1).body.guestId,'fixture-browser-123456789');
- await assert.rejects(ai.text('system',[{type:'image',source:{media_type:'image/png',data:'aW1hZ2U='}}]),/image understanding is not connected/);assert.equal(calls.filter(c=>c.path.endsWith('/execute')).length,1);
+ await assert.rejects(ai.text('system',[{type:'image',source:{media_type:'image/png',data:'aW1hZ2U='}}]),error=>error.status===409&&error.code==='guest_vision_accounting_unsupported');assert.equal(calls.filter(c=>c.path.endsWith('/execute')).length,1);
  exhausted=true;await assert.rejects(ai.text('system','input'),e=>e.status===429);assert.equal(calls.filter(c=>c.path.endsWith('/execute')).length,1);
 });
 test('guest speech sends only bounded input and validates centrally returned format and audio bytes',async()=>{

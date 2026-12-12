@@ -84,7 +84,7 @@ function AppContent() {
   return (
     <>
       {showHeader && (
-        <div className="relative z-[1] w-full min-w-0">
+        <div className="relative z-[100] w-full min-w-0">
           <Header />
         </div>
       )}
