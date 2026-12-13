@@ -6,7 +6,7 @@ import { prepareGuest } from '@/lib/auth';
 export default function LandingHero() {
   const { t } = useI18n(); const [error, setError] = useState(''); const [loading, setLoading] = useState(false);
   const setGuestMode = useAppStore(state => state.setGuestMode);
-  const signIn = () => location.assign('/auth/studio');
+  const signIn = () => window.dispatchEvent(new Event('subtext:open-login'));
   useEffect(() => { window.addEventListener('subtext:signin', signIn); return () => window.removeEventListener('subtext:signin', signIn); }, []);
   async function tryGuest() { setLoading(true); setError(''); try { await prepareGuest(); setGuestMode(true); } catch (error) { setError(error instanceof Error ? error.message : 'Guest AI is unavailable.'); } finally { setLoading(false); } }
   return <section className="relative flex flex-col items-center justify-center min-h-[78vh] px-4 overflow-hidden">
