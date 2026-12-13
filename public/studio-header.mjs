@@ -36,7 +36,7 @@ if (!customElements.get('subtext-studio-header')) {
       this.#syncAccount();
       if(!this.#login){
         this.#loginHost=document.createElement('div');document.body.append(this.#loginHost);
-        this.#login=mountLogin(this.#loginHost,{appId:'subtext',appName:'Subtext',language:this.#config.language?.value||'en',onSignIn:(method,{signal}={})=>{
+        this.#login=mountLogin(this.#loginHost,{emailStart:'/auth/studio?method=email',appId:'subtext',appName:'Subtext',language:this.#config.language?.value||'en',onSignIn:(method,{signal}={})=>{
           if(!this.isConnected||signal?.aborted)return;
           if(!['google','email'].includes(method))throw Error('Unsupported Studio sign-in method.');
           location.assign('/auth/studio?method='+method);
@@ -56,7 +56,7 @@ if (!customElements.get('subtext-studio-login')) {
     static observedAttributes = ['data-language'];
     #widget;
     connectedCallback() {
-      this.#widget = mountLogin(this, {
+      this.#widget = mountLogin(this, {emailStart:'/auth/studio?method=email',
         language: this.getAttribute('data-language') || 'en',
         appId:'subtext',appName:'Subtext',inline:true,
         onSignIn:(method,{signal}={})=>{if(!this.isConnected||signal?.aborted)return;if(!['google','email'].includes(method))throw Error('Unsupported Studio sign-in method.');location.assign('/auth/studio?method='+method);},

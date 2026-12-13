@@ -4,11 +4,15 @@ import { mkdir } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 const { chromium } = await import(pathToFileURL(process.env.STUDIO_BROWSER_DRIVER).href);
 const base = process.env.STUDIO_APP_URL || 'http://127.0.0.1:3000';
+const origin='https://subtext.fixture.invalid';
 const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox','--disable-dev-shm-usage'] });
 await mkdir('u04-evidence', { recursive: true });
 try {
  for (const width of [1280,768,390,320]) {
   const context = await browser.newContext({ viewport: { width, height: 900 } });
+  // A fixed synthetic HTTPS origin exercises the production-only email iframe.
+  // Only this fixture host is forwarded to the local built Next server.
+  await context.route(origin+'/**',async route=>{const url=new URL(route.request().url());const response=await route.fetch({url:base+url.pathname+url.search});await route.fulfill({response});});
   const calls = []; let authenticated = false;
   await context.route('**/api/**', async route => {
    const req = route.request(), path = new URL(req.url()).pathname;
@@ -22,12 +26,12 @@ try {
    if (/generate|tts|upload|movie/.test(path)) throw Error('Unexpected paid/content request: '+path);
    return route.fulfill({ json:{ ok:true } });
   });
-  await context.route('**/auth/studio**', route => new URL(route.request().url()).searchParams.get('automatic') === '1' ? route.fulfill({ status:302, headers:{ location:base+'/?login=anonymous' }, body:'' }) : route.fulfill({ contentType:'text/html', body:'<!doctype html><title>Synthetic central sign-in handoff</title><p>Sign-in navigation fixture</p>' }));
+  await context.route('**/auth/studio**', route => new URL(route.request().url()).searchParams.get('automatic') === '1' ? route.fulfill({ status:302, headers:{ location:origin+'/?login=anonymous' }, body:'' }) : route.fulfill({ contentType:'text/html', body:'<!doctype html><title>Synthetic central sign-in handoff</title><p>Sign-in navigation fixture</p>' }));
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   const requestsFailed=[];page.on('requestfailed', request=>requestsFailed.push({url:request.url(),error:request.failure()?.errorText}));
-  await page.goto(base);
+  await page.goto(origin);
   const header = page.locator('header.studio-header');
   try { await header.waitFor(); } catch (error) { console.log(JSON.stringify({ width, errors, requestsFailed, location:page.url(), hosts:await page.locator('subtext-studio-header').count(), body:(await page.locator('body').innerText()).slice(0,1500) }));await page.screenshot({path:'u04-evidence/subtext-failed-'+width+'.png'});throw error; }
   await page.getByRole('button', { name:'Sign in with Studio', exact:true }).waitFor();
@@ -46,8 +50,15 @@ try {
    assert.equal(await page.locator('input[type="password"]').count(),0);
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    await page.getByRole('button',{name:method==='google'?'Continue with Google':'Continue with email',exact:true}).click();
-   await page.waitForURL(url=>url.pathname==='/auth/studio'&&url.searchParams.get('method')===method);
-   await page.goto(base);await header.waitFor();
+   if(method==='google')await page.waitForURL(url=>url.pathname==='/auth/studio'&&url.searchParams.get('method')==='google');
+   else {
+    const emailFrame=page.locator('iframe[title="Sign in with email"]');await emailFrame.waitFor();
+    assert.equal(new URL(await emailFrame.getAttribute('src')).searchParams.get('method'),'email');
+    await page.frameLocator('iframe[title="Sign in with email"]').getByText('Sign-in navigation fixture',{exact:true}).waitFor();
+    assert.equal(new URL(page.url()).origin,origin);assert.equal(new URL(page.url()).pathname,'/');
+    await page.getByRole('button',{name:'Close',exact:true}).click();
+   }
+   await page.goto(origin);await header.waitFor();
    await page.getByRole('button',{name:'Sign in with Studio',exact:true}).waitFor();
   }
   await page.evaluate(()=>window.__u04NavigationSentinel='same-document');
