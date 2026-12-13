@@ -37,9 +37,19 @@ try {
   assert.equal(await header.locator('.studio-profile').count(),0);
   assert(await header.getByRole('button',{name:'Help',exact:true}).isDisabled());
   assert(await header.getByRole('button',{name:'BugFix & feedback',exact:true}).isDisabled());
-  await header.getByRole('button',{name:'Sign in',exact:true}).click();
-  await page.waitForURL('**/auth/studio');
-  await page.goto(base); await header.waitFor();
+  for(const method of ['google','email']){
+   if(method==='google')await header.getByRole('button',{name:'Sign in',exact:true}).click();
+   else await page.getByRole('button',{name:'Sign in with Studio',exact:true}).click();
+   await page.getByRole('dialog').waitFor();
+   assert.equal(await page.getByRole('button',{name:'Continue with Google',exact:true}).count(),1);
+   assert.equal(await page.getByRole('button',{name:'Continue with email',exact:true}).count(),1);
+   assert.equal(await page.locator('input[type="password"]').count(),0);
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   await page.getByRole('button',{name:method==='google'?'Continue with Google':'Continue with email',exact:true}).click();
+   await page.waitForURL(url=>url.pathname==='/auth/studio'&&url.searchParams.get('method')===method);
+   await page.goto(base);await header.waitFor();
+   await page.getByRole('button',{name:'Sign in with Studio',exact:true}).waitFor();
+  }
   await page.evaluate(()=>window.__u04NavigationSentinel='same-document');
   await header.getByRole('button',{name:'Language',exact:true}).click();
   await header.getByRole('combobox',{name:'Language',exact:true}).selectOption('zh');
