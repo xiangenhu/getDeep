@@ -1,9 +1,12 @@
 // Native lifecycle only. The gateway renders and owns the shared interface.
-import { mountStudioHeader, mountGoogleSignIn, mountAccountLauncher, openGenAISetup, completeStudioSession, recognizeStudioSession, markStudioApplicationSignOut } from 'https://oauth.skoonline.org/sdk/studio.js';
+import { mountStudioHeader, mountLogin, mountAccountLauncher, openGenAISetup, completeStudioSession, recognizeStudioSession, markStudioApplicationSignOut } from 'https://oauth.skoonline.org/sdk/studio.js';
 
 if (!customElements.get('subtext-studio-header')) {
   customElements.define('subtext-studio-header', class extends HTMLElement {
     #config;
+    #login;
+    #loginHost;
+    #openLogin=()=>this.#login?.open();
     #header;
     #account;
     #accountHost;
@@ -26,12 +29,20 @@ if (!customElements.get('subtext-studio-header')) {
     }
     set configuration(value) { this.#config = value; this.#sync(); }
     get configuration() { return this.#config; }
-    connectedCallback() { this.addEventListener('subtext:profile-ai', this.#open); this.addEventListener('subtext:logout-studio', this.#studioLogout); this.#sync(); }
-    disconnectedCallback() { this.#header?.destroy(); this.#header = undefined; this.#account?.destroy(); this.#account = undefined; this.#accountHost?.remove(); this.removeEventListener('subtext:profile-ai', this.#open); this.removeEventListener('subtext:logout-studio', this.#studioLogout); }
+    connectedCallback() { window.addEventListener('subtext:open-login',this.#openLogin); this.addEventListener('subtext:profile-ai', this.#open); this.addEventListener('subtext:logout-studio', this.#studioLogout); this.#sync(); }
+    disconnectedCallback() { window.removeEventListener('subtext:open-login',this.#openLogin); this.#login?.destroy();this.#login=undefined;this.#loginHost?.remove();this.#loginHost=undefined;this.#header?.destroy(); this.#header = undefined; this.#account?.destroy(); this.#account = undefined; this.#accountHost?.remove(); this.removeEventListener('subtext:profile-ai', this.#open); this.removeEventListener('subtext:logout-studio', this.#studioLogout); }
     #sync() {
       if (!this.isConnected || !this.#config) return;
       this.#syncAccount();
-      const configuration = { ...this.#config, ...(this.#config.auth?.authenticated ? { logoutApp: { open: () => this.#signOut('application') }, logoutStudio: { open: () => this.#signOut('studio') } } : {}) };
+      if(!this.#login){
+        this.#loginHost=document.createElement('div');document.body.append(this.#loginHost);
+        this.#login=mountLogin(this.#loginHost,{appId:'subtext',appName:'Subtext',language:this.#config.language?.value||'en',onSignIn:(method,{signal}={})=>{
+          if(!this.isConnected||signal?.aborted)return;
+          if(!['google','email'].includes(method))throw Error('Unsupported Studio sign-in method.');
+          location.assign('/auth/studio?method='+method);
+        }});
+      }else this.#login.update({language:this.#config.language?.value||'en'});
+      const configuration = { ...this.#config, ...(this.#config.login?{login:{...this.#config.login,open:this.#openLogin}}:{}), ...(this.#config.auth?.authenticated ? { logoutApp: { open: () => this.#signOut('application') }, logoutStudio: { open: () => this.#signOut('studio') } } : {}) };
       if (this.#header) this.#header.update(configuration);
       else this.#header = mountStudioHeader(this, configuration);
       if (this.#config.auth?.authenticated) completeStudioSession({ appId: 'subtext', sessionStatus: 'authenticated' });
@@ -45,13 +56,13 @@ if (!customElements.get('subtext-studio-login')) {
     static observedAttributes = ['data-language'];
     #widget;
     connectedCallback() {
-      this.#widget = mountGoogleSignIn(this, {
+      this.#widget = mountLogin(this, {
         language: this.getAttribute('data-language') || 'en',
-        app: { name: 'Subtext' },
-        signIn: () => { this.dispatchEvent(new Event('subtext:google', { bubbles: true })); },
+        appId:'subtext',appName:'Subtext',inline:true,
+        onSignIn:(method,{signal}={})=>{if(!this.isConnected||signal?.aborted)return;if(!['google','email'].includes(method))throw Error('Unsupported Studio sign-in method.');location.assign('/auth/studio?method='+method);},
       });
     }
-    attributeChangedCallback() { this.#widget?.updateLanguage(this.getAttribute('data-language') || 'en'); }
+    attributeChangedCallback() { this.#widget?.update({language:this.getAttribute('data-language') || 'en'}); }
     disconnectedCallback() { this.#widget?.destroy(); this.#widget = undefined; }
   });
 }
