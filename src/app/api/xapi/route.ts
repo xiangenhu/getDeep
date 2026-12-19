@@ -18,7 +18,9 @@ export async function POST(request: NextRequest) {
 
     const row = await request.json();
     // Never reassign an event from a previous account after a login change.
-    if (row?.actor?.mbox?.toLowerCase() !== 'mailto:' + user.email.toLowerCase())
+    if (typeof row?.actor?.mbox !== 'string' || row.actor.mbox.toLowerCase() !== 'mailto:' + user.email.toLowerCase() ||
+        (row.actor.objectType !== undefined && row.actor.objectType !== 'Agent') ||
+        Object.keys(row.actor).some(key => !['mbox','name','objectType'].includes(key)))
       return NextResponse.json({ stored: false }, { status: 403 });
     if (!verbs.has(row?.verb?.id) || typeof row?.object?.id !== 'string' ||
         !row.object.id.startsWith('https://subtext.app/activities/') ||
@@ -27,11 +29,9 @@ export async function POST(request: NextRequest) {
 
     // Old tabs may omit the ID. The server commits only on a gateway receipt.
     const id = row.id ?? randomUUID();
-    const statement = {
-      id, timestamp: row.timestamp, actor: { objectType: 'Agent',
-        account: { homePage: 'https://oauth.skoonline.org/', name: user.subject } },
-      verb: row.verb, object: row.object, context: row.context, result: row.result,
-    };
+    // The signed-in account was verified above. Forward the original actor
+    // and statement, keeping the session proof outside the payload.
+    const statement = { ...row, id };
     const auth = Buffer.from(`${process.env.PROXY_CLIENT_ID}:${process.env.PROXY_CLIENT_SECRET}`).toString('base64');
     const response = await fetch(endpoint + '?statementId=' + id, {
       method: 'PUT', redirect: 'error', signal: AbortSignal.timeout(8000),
