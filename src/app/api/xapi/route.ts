@@ -8,7 +8,7 @@ const verbs = new Set<string>(Object.values(VERBS).map(v => v.id));
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 
 export async function POST(request: NextRequest) {
-  if (!studioConfigured() || process.env.USE_SYSTEM_LRS === 'false' || process.env.USE_OAUTH_LRS === 'false')
+  if (!studioConfigured() || process.env.USE_SYSTEM_LRS === 'false')
     return NextResponse.json({ stored: false, reason: 'Studio Activity unavailable' });
   try {
     const req = nativeRequest(request);
