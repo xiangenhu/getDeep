@@ -87,6 +87,7 @@ export const ACTIVITIES = {
 };
 
 export interface XAPIStatement {
+  id: string;
   actor: {
     mbox: string;
     objectType: 'Agent';
@@ -128,6 +129,7 @@ export function buildStatement(
   }
 ): XAPIStatement {
   const statement: XAPIStatement = {
+    id: crypto.randomUUID(),
     actor: {
       mbox: `mailto:${email}`,
       objectType: 'Agent',

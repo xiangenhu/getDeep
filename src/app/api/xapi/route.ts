@@ -1,46 +1,51 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { randomUUID } from 'node:crypto';
+import { nativeRequest, studio, studioConfigured } from '@/lib/studio-server';
+import { VERBS } from '@/lib/xapi';
 
-const LRS_ENDPOINT = process.env.LRS_ENDPOINT;
-const LRS_USERNAME = process.env.LRS_USERNAME;
-const LRS_PASSWORD = process.env.LRS_PASSWORD;
+const endpoint = 'https://oauth.skoonline.org/genai/services/activity/subtext/statements';
+const verbs = new Set<string>(Object.values(VERBS).map(v => v.id));
+const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 
 export async function POST(request: NextRequest) {
-  if (!LRS_ENDPOINT || !LRS_USERNAME || !LRS_PASSWORD) {
-    const statement = await request.json();
-    console.log('[xAPI] LRS not configured. Statement:', JSON.stringify(statement, null, 2));
-    return NextResponse.json({ stored: false, reason: 'LRS not configured' });
-  }
-
+  if (!studioConfigured() || process.env.USE_SYSTEM_LRS === 'false' || process.env.USE_OAUTH_LRS === 'false')
+    return NextResponse.json({ stored: false, reason: 'Studio Activity unavailable' });
   try {
-    const statement = await request.json();
+    const req = nativeRequest(request);
+    studio().originCheck(req);
+    const user = await studio().user(req);
+    if (!user?.handle) return NextResponse.json({ stored: false }, { status: 401 });
 
-    const auth = Buffer.from(`${LRS_USERNAME}:${LRS_PASSWORD}`).toString('base64');
+    const row = await request.json();
+    // Never reassign an event from a previous account after a login change.
+    if (row?.actor?.mbox?.toLowerCase() !== 'mailto:' + user.email.toLowerCase())
+      return NextResponse.json({ stored: false }, { status: 403 });
+    if (!verbs.has(row?.verb?.id) || typeof row?.object?.id !== 'string' ||
+        !row.object.id.startsWith('https://subtext.app/activities/') ||
+        (row.id !== undefined && (typeof row.id !== 'string' || !uuid.test(row.id))))
+      return NextResponse.json({ stored: false }, { status: 400 });
 
-    const res = await fetch(`${LRS_ENDPOINT}/statements`, {
-      method: 'POST',
+    // Old tabs may omit the ID. The server commits only on a gateway receipt.
+    const id = row.id ?? randomUUID();
+    const statement = {
+      id, timestamp: row.timestamp, actor: { objectType: 'Agent',
+        account: { homePage: 'https://oauth.skoonline.org/', name: user.subject } },
+      verb: row.verb, object: row.object, context: row.context, result: row.result,
+    };
+    const auth = Buffer.from(`${process.env.PROXY_CLIENT_ID}:${process.env.PROXY_CLIENT_SECRET}`).toString('base64');
+    const response = await fetch(endpoint + '?statementId=' + id, {
+      method: 'PUT', redirect: 'error', signal: AbortSignal.timeout(8000),
       headers: {
+        Authorization: 'Basic ' + auth,
+        'X-Studio-Session': user.handle,
         'Content-Type': 'application/json',
-        Authorization: `Basic ${auth}`,
-        'X-Experience-API-Version': '1.0.3',
       },
-      body: JSON.stringify([statement]),
+      body: JSON.stringify(statement),
     });
-
-    if (!res.ok) {
-      const text = await res.text();
-      console.error('[xAPI] LRS error:', res.status, text);
-      return NextResponse.json(
-        { stored: false, error: text.slice(0, 200) },
-        { status: res.status }
-      );
-    }
-
-    return NextResponse.json({ stored: true });
-  } catch (err) {
-    console.error('[xAPI] Proxy error:', err);
-    return NextResponse.json(
-      { stored: false, error: 'Failed to forward statement' },
-      { status: 500 }
-    );
+    if (response.status !== 204) return NextResponse.json({ stored: false }, { status: 502 });
+    return NextResponse.json({ stored: true, id });
+  } catch (error) {
+    const status = (error as {status?: number})?.status;
+    return NextResponse.json({ stored: false }, { status: status === 403 ? 403 : 502 });
   }
 }
