@@ -62,6 +62,13 @@ export function createStudio({env=process.env,privateStore,fetchImpl=fetch,now=D
   if(!a)throw fail(401,'Sign in through the Studio account first.');
   if(!['GET','HEAD'].includes(req.method))originCheck(req);
   const owner=a.subject;
+  if(path==='/api/studio/activity'&&req.method==='POST'){
+   if(env.USE_SYSTEM_LRS==='false'){send(res,403,{reported:false,paused:true});return true;}
+   const {event,hint}=await readBody(req);
+   const {name,email}=a;
+   send(res,200,await call('/services/activity/subtext/browser',{event,hint,profile:{name,email}}));
+   return true;
+  }
   if(path==='/api/studio/account'&&req.method==='GET'){send(res,200,{configured:true,connected:true,message:a.email,details:['Verified central account']});return true;}
   if(path==='/api/studio/genai/settings'&&req.method==='GET'){send(res,200,await profile.settings(owner));return true;}
   if(path==='/api/studio/genai/connect'&&req.method==='POST'){const wrapper=responseFor(res);wrapper.native=res;send(res,200,await profile.begin(requestFor(req,url,a),wrapper));return true;}
