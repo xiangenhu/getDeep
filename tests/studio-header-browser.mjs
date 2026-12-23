@@ -40,7 +40,15 @@ try {
   assert.equal(await page.locator('subtext-studio-login').count(),0);
   assert.equal(await header.locator('.studio-profile').count(),0);
   assert(await header.getByRole('button',{name:'Help',exact:true}).isDisabled());
-  assert(await header.getByRole('button',{name:'BugFix & feedback',exact:true}).isDisabled());
+  // Current canonical SDK provides the shared local draft panel even when the app
+  // has no native feedback adapter. Open/close only; never submit a real report.
+  const feedback=header.getByRole('button',{name:'BugFix & feedback',exact:true});
+  assert(await feedback.isEnabled());
+  await feedback.click();
+  const feedbackDialog=page.getByRole('dialog',{name:'BugFix & feedback',exact:true});
+  await feedbackDialog.waitFor();
+  await feedbackDialog.getByRole('button',{name:'Close feedback',exact:true}).click();
+  await feedbackDialog.waitFor({state:'hidden'});
   for(const method of ['google','email']){
    if(method==='google')await header.getByRole('button',{name:'Sign in',exact:true}).click();
    else await page.getByRole('button',{name:'Sign in with Studio',exact:true}).click();
