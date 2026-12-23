@@ -1,3 +1,4 @@
+import { studioCreditFields } from './studio-credit';
 import { headers } from 'next/headers';
 import { createStudio } from '../studio-server/studio.mjs';
 
@@ -17,6 +18,6 @@ export async function handleStudio(request: Request): Promise<Response> {
     end: (value?: string) => { body = value ?? null; }, get statusCode() { return status; }, set statusCode(value: number) { status = value; }, };
   const send = (_response: unknown, code: number, value: unknown) => { status = code; output.set('Content-Type', 'application/json'); body = JSON.stringify(value); };
   try { if (!await studio().handle(nativeRequest(request), response, new URL(request.url), async () => request.json(), send)) send(response, 404, { error: 'Studio endpoint not found.' }); }
-  catch (error) { const e = error as { status?: number }; send(response, e.status || 503, { error: error instanceof Error && e.status ? error.message : 'Studio settings are temporarily unavailable.' }); }
+  catch (error) { const e = error as { status?: number }; send(response, e.status || 503, { error: error instanceof Error && e.status ? error.message : 'Studio settings are temporarily unavailable.', ...studioCreditFields(error) }); }
   return new Response(body, { status, headers: output });
 }

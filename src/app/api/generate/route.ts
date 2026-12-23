@@ -1,3 +1,4 @@
+import { studioCreditFields } from '@/lib/studio-credit';
 import { NextRequest, NextResponse } from 'next/server';
 import { generateContent } from '@/lib/anthropic';
 import type { GenerationConfig } from '@/lib/types';
@@ -44,9 +45,9 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(content);
   } catch (err) {
-    console.error('Generate error:', err);
+    if (!studioCreditFields(err).code) console.error('AI route failed', {status: (err as {status?: number})?.status || 500});
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Generation failed' },
+      { error: err instanceof Error ? err.message : 'Generation failed', ...studioCreditFields(err) },
       { status: (err as { status?: number }).status || 500 }
     );
   }

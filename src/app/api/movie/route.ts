@@ -1,3 +1,4 @@
+import { studioCreditFields } from '@/lib/studio-credit';
 import { NextRequest, NextResponse } from 'next/server';
 import { studioConfigured, currentStudioUser } from '@/lib/studio-server';
 import { studioMovieScope } from '@/lib/studio-ai';
@@ -94,16 +95,16 @@ export async function POST(request: NextRequest) {
         try {
           await bakeMovie(input);
         } catch (err) {
-          console.error('[movie] background bake failed:', err);
+          if (!studioCreditFields(err).code) console.error('AI route failed', {status: (err as {status?: number})?.status || 500});
         }
       });
     }
 
     return NextResponse.json({ ...chosen, fromPool: true, movieUrl: `/m/${configHash}` });
   } catch (err) {
-    console.error('[movie] error:', err);
+    if (!studioCreditFields(err).code) console.error('AI route failed', {status: (err as {status?: number})?.status || 500});
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Movie generation failed' },
+      { error: err instanceof Error ? err.message : 'Movie generation failed', ...studioCreditFields(err) },
       { status: (err as { status?: number }).status || 500 }
     );
   }

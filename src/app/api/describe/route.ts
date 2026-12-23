@@ -1,3 +1,4 @@
+import { studioCreditFields } from '@/lib/studio-credit';
 import { NextRequest, NextResponse } from 'next/server';
 import { describeImage } from '@/lib/anthropic';
 
@@ -32,9 +33,9 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(description);
   } catch (err) {
-    console.error('Describe error:', err);
+    if (!studioCreditFields(err).code) console.error('AI route failed', {status: (err as {status?: number})?.status || 500});
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Description failed' },
+      { error: err instanceof Error ? err.message : 'Description failed', ...studioCreditFields(err) },
       { status: (err as { status?: number }).status || 500 }
     );
   }

@@ -1,3 +1,4 @@
+import { studioCreditFields } from '@/lib/studio-credit';
 import { NextRequest, NextResponse } from 'next/server';
 import { suggestConfig } from '@/lib/anthropic';
 
@@ -21,9 +22,9 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(suggestion);
   } catch (err) {
-    console.error('Suggest error:', err);
+    if (!studioCreditFields(err).code) console.error('AI route failed', {status: (err as {status?: number})?.status || 500});
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Suggestion failed' },
+      { error: err instanceof Error ? err.message : 'Suggestion failed', ...studioCreditFields(err) },
       { status: (err as { status?: number }).status || 500 }
     );
   }

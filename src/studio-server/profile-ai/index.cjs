@@ -333,6 +333,7 @@ function makeProfileAI({ env = process.env, client, store, sessions, now = Date.
     }catch(error){
       let observed;try{observed=await sdk().operation(token,requestId);}catch{}
       await mutate(owner,current=>current.proxyOperation?.requestId===requestId?{...current,proxyBlocked:true,proxyOperation:{...current.proxyOperation,state:observed?.state||'uncertain',inspected:true}}:current);
+      if(error?.status===402&&['credit_required','provider_credit_exhausted'].includes(error.code))throw Object.assign(fail(402,'The selected hosted AI connection has insufficient credit. Check the balance or choose an authorized personal connection in Profile & AI. No automatic retry or fallback was attempted.'),{code:error.code,retryable:false,requestId});
       const failure=fail(409,'Hosted execution was not safely confirmed. Operation '+requestId+' was inspected; no retry or fallback was attempted. Check Profile & AI before explicitly saving settings again.');failure.requestId=requestId;throw failure;
     }
   }
