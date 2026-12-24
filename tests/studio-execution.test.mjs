@@ -58,3 +58,17 @@ test('guest vision follows central availability and prepares a bounded analysis 
 });
 
 test('authenticated hosted text uses its central grant transport while hosted image accounting fails before execution',async()=>{let calls=0;const hosted={execution:'proxy',revision:8,connection:{id:'hosted:fixture',provider:'openai',model:'funded-fixture',maxTokens:1000},proxyComplete:async input=>{calls++;assert.equal(input.maxTokens,1000);assert.equal(input.messages[1].content,'Public topic');return{content:'Mock hosted text',state:'completed',usage:{input:2,output:3}};}};const ai=createExecution({bridge:bridgeFor({profile:{runtime:async()=>hosted}}),request,transport:()=>{throw Error('No hosted provider-key transport');}});assert.equal(await ai.text('Formative hint','Public topic'),'Mock hosted text');await assert.rejects(ai.text('Describe',[{type:'image',source:{media_type:'image/png',data:'aW1hZ2U='}}]),e=>e.status===409&&e.code==='hosted_vision_accounting_unsupported');assert.equal(calls,1);});
+
+test('actual custom text and speech providers classify confirmed credit refusal without retry or raw detail',async()=>{
+ for(const capability of ['text','speech']){
+  let calls=0;
+  const ai=createExecution({bridge:bridgeFor(),request,transport:()=>async()=>{calls++;return Response.json({error:{code:'insufficient_quota',message:'private provider fixture'}},{status:429});}});
+  await assert.rejects(capability==='text'?ai.text('system','input'):ai.speech('input','alloy',''),e=>e.status===402&&e.code==='provider_credit_exhausted'&&e.retryable===false&&!e.message.includes('private provider fixture'));
+  assert.equal(calls,1);
+ }
+});
+test('guest allowance refusal has a safe typed limit and dispatches no inference',async()=>{
+ const calls=[];const ai=createExecution({bridge:bridgeFor({user:async()=>null,call:async(path)=>{calls.push(path);return{available:false,reason:'guest_token_limit',allowance:{limit:200000,remaining:0}};}}),request});
+ await assert.rejects(ai.text('system','input'),e=>e.status===429&&e.code==='guest_token_limit'&&e.remaining===0&&e.retryable===false);
+ assert.deepEqual(calls,['/services/guest/status']);
+});

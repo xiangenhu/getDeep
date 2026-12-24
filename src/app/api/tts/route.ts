@@ -1,3 +1,4 @@
+import { studioCreditFields } from '@/lib/studio-credit';
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { buildTTSParams, synthesizeSpeech } from '@/lib/tts';
@@ -27,6 +28,6 @@ export async function POST(request: NextRequest) {
     }
     return NextResponse.json({ urls });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : 'Voiceover failed.' }, { status: (error as { status?: number }).status || 502 });
+    return NextResponse.json({ error: error instanceof Error ? error.message : 'Voiceover failed.', ...studioCreditFields(error) }, { status: (error as { status?: number }).status || 502 });
   }
 }
