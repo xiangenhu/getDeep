@@ -41,15 +41,17 @@ export function createStudio({env=process.env,privateStore,fetchImpl=fetch,now=D
   const path=url.pathname;
   if(['/signin','/register','/verify','/forgot','/reset','/account'].includes(path)){if(req.method==='GET')redirect(res,'/auth/studio?method=email');else send(res,409,{error:'Use the shared Studio account page.',signInUrl:'/auth/studio?method=email'});return true;}
   if(path==='/auth/studio'&&req.method==='GET'){
-   const state=random(),verifier=random(),automatic=url.searchParams.get('automatic')==='1';await begin(res,{mode:'login',state,verifier,automatic});
-   const result=await call('/services/oauth/start',{redirect_uri:callback,state,code_challenge:hashChallenge(verifier),code_challenge_method:'S256',...(automatic?{prompt:'none'}:{}),...(url.searchParams.get('method')==='email'?{login_method:'email'}:{})});
+   const state=random(),verifier=random(),automatic=url.searchParams.get('automatic')==='1';await begin(res,{mode:'login',state,verifier,automatic,allowWechat:!automatic&&url.searchParams.get('method')==='email'});
+   const result=await call('/services/oauth/start',{redirect_uri:callback,state,code_challenge:hashChallenge(verifier),code_challenge_method:'S256',...(automatic?{prompt:'none'}:{}),...(url.searchParams.get('method')==='email'?{accepts_wechat_subject:!automatic,login_method:'email'}:{})});
    const target=new URL(result.url);if(target.origin!==gateway)throw fail(502,'The Studio sign-in address is invalid.');redirect(res,target.href);return true;
   }
   if(path===new URL(callback).pathname&&req.method==='GET'){
    try{const flow=await consume(req,res,url);if(flow.mode==='genai'){const a=await user(req);if(!a)throw fail(401,'Sign in again.');const wrapper=responseFor(res);wrapper.native=res;await profile.complete(requestFor(req,url,a),wrapper,flow);return true;}
     if(url.searchParams.has('error')){redirect(res,flow.automatic&&url.searchParams.get('error')==='login_required'?'/?login=anonymous':'/?signInError=1');return true;}
     const code=url.searchParams.get('code');if(!code||code.length>1024)throw fail(400,'Invalid sign-in code.');const token=await call('/services/oauth/token',{code,redirect_uri:callback,code_verifier:flow.verifier}),u=token.user;
-    if(u?.emailVerified!==true||typeof u.sub!=='string'||typeof u.email!=='string'||!/^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(u.email)||!/^[A-Za-z0-9_-]{43}$/.test(token.studio_session||'')||!(token.studio_expires_in>0))throw fail(401,'A verified Studio account is required.');
+    const wxKey = studioWechatKey(u);
+   if (wxKey) u.email = wxKey;
+   if((wxKey ? !flow.allowWechat : u?.emailVerified!==true)||typeof u.sub!=='string'||typeof u.email!=='string'||!/^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(u.email)||!/^[A-Za-z0-9_-]{43}$/.test(token.studio_session||'')||!(token.studio_expires_in>0))throw fail(401,'A verified Studio account is required.');
     const seconds=Math.min(token.studio_expires_in,28800);cookie(res,cookieName,seal({subject:u.sub,email:u.email.toLowerCase(),name:typeof u.name==='string'?u.name:u.email,provider:u.provider||'studio',handle:token.studio_session,audience:env.PROXY_CLIENT_ID,issuer:gateway,expiresAt:now()+seconds*1000},'session'),seconds);redirect(res,'/');
    }catch{redirect(res,'/?signInError=1');}return true;
   }
@@ -82,4 +84,21 @@ export function createStudio({env=process.env,privateStore,fetchImpl=fetch,now=D
  }
  function hashChallenge(verifier){return createHash('sha256').update(verifier).digest('base64url');}
  return{configured,handle,user,profile,call,originCheck,local,principal:async req=>{const a=await user(req);return a?{id:a.subject,key:'studio-'+hash(a.subject),name:a.name,email:a.email,roles:[],central:true,demo:false}:null;}};
+}
+
+
+// Only call with the server's authenticated Studio OAuth token response.
+// Existing records need a case-insensitive lookup key. This reserved key
+// cannot receive mail or establish mailbox ownership or a privileged role.
+function studioWechatKey(user) {
+  if (user?.provider !== 'wechat') {
+    if (typeof user?.email === 'string' && user.email.trim().toLowerCase().endsWith('@wechat.invalid')) throw Error('Reserved Studio identity');
+    return null;
+  }
+  if (user.authenticationMethod !== 'wechat' || user.appOrigin !== 'https://subtext.xiangenhu.info' ||
+      user.emailVerified !== false || user.email != null || user.id !== user.sub ||
+      typeof user.sub !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(user.sub) ||
+      Buffer.from(user.sub, 'base64url').toString('base64url') !== user.sub)
+    throw Error('Invalid Studio WeChat identity');
+  return 'wx-' + Buffer.from(user.sub, 'base64url').subarray(0, 24).toString('hex') + '@wechat.invalid';
 }
