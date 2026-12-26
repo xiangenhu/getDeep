@@ -13,10 +13,17 @@ try {
   // A fixed synthetic HTTPS origin exercises the production-only email iframe.
   // Only this fixture host is forwarded to the local built Next server.
   await context.route(origin+'/**',async route=>{const url=new URL(route.request().url());const response=await route.fetch({url:base+url.pathname+url.search});await route.fulfill({response});});
-  const calls = []; let authenticated = false;
+  const calls = [], logoutRequests = []; let authenticated = false;
   await context.route('**/api/**', async route => {
    const req = route.request(), path = new URL(req.url()).pathname;
    calls.push(path);
+   if (path.startsWith('/api/studio/logout')) {
+    logoutRequests.push([req.method(),path]);
+    if (path !== '/api/studio/logout' || req.method() !== 'POST') return route.fulfill({status:405,json:{error:'Unexpected logout scope or method'}});
+    if (logoutRequests.length === 1) return route.fulfill({status:503,json:{error:'Fixture logout unavailable',localSignedOut:false}});
+    authenticated = false;
+    return route.fulfill({json:{ok:true,localSignedOut:true}});
+   }
    if (path === '/api/studio/config') return route.fulfill({ json: { configured:true, clientId:'subtext-synthetic-fixture', capabilities:['text','speech'] } });
    if (path === '/api/studio/session') return route.fulfill({ json: { configured:true, user:authenticated ? { name:'Synthetic Subtext researcher', email:'synthetic@example.invalid', provider:'email-password' } : null } });
    if (path === '/api/studio/genai/settings') return route.fulfill({ json: { configured:true, linked:false, providers:[], message:'Synthetic settings fixture; no external account.' } });
@@ -97,8 +104,15 @@ try {
   await profileAction.click();
   const aiDialog=page.getByRole('dialog',{name:'Profile and AI settings',exact:true});await aiDialog.waitFor();
   await aiDialog.getByRole('button',{name:'Close',exact:true}).click();
-  await header.locator('.studio-profile>.studio-control').click();
-  assert(await header.getByRole('button',{name:'Sign out of Studio',exact:true}).isEnabled());
+  await aiDialog.waitFor({state:'hidden'});
+  const profileTrigger=header.locator('.studio-profile>.studio-control');
+  await profileTrigger.click();
+  const localLogout=header.getByRole('group',{name:'Profile & AI',exact:true}).getByRole('button',{name:'Sign out of this app',exact:true});
+  await localLogout.waitFor({state:'visible'});
+  assert.equal(await localLogout.count(),1);
+  assert(await localLogout.isEnabled());
+  assert.equal(await header.getByRole('button',{name:'Sign out of Studio',exact:true}).count(),0);
+  assert.equal(await header.locator('[data-studio-focus="Sign out of Studio"],#studio-signout-scope').count(),0);
   await header.getByRole('button',{name:'App account settings',exact:true}).click();
   await page.getByText('Default Language',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Cancel',exact:true}).waitFor();
@@ -113,6 +127,19 @@ try {
    const b=await control.boundingBox(); assert(b.width>=44&&b.height>=44); assert(b.x>=0&&b.x+b.width<=width);
   }
   await page.screenshot({path:'u04-evidence/subtext-'+width+'.png'});
+  // The shared menu must use only the local endpoint, including on retry.
+  const localRequest=['POST','/api/studio/logout'];
+  await profileTrigger.click();
+  await localLogout.click();
+  await page.locator('subtext-studio-header [role=status]').filter({hasText:'Unable to complete this action'}).waitFor({state:'attached'});
+  assert.deepEqual(logoutRequests,[localRequest]);
+  assert.match(await header.locator('.studio-user').textContent(),/Synthetic Subtext researcher/);
+  await profileTrigger.click();
+  await localLogout.click();
+  await header.getByRole('button',{name:'Sign in',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Sign in with Studio',exact:true}).waitFor();
+  assert.equal(await header.locator('.studio-profile').count(),0);
+  assert.deepEqual(logoutRequests,[localRequest,localRequest]);
   assert(!calls.some(p=>/generate|tts|upload|movie/.test(p)));
   assert.deepEqual(errors,[]);
   console.log(JSON.stringify({width,header:1,footer:1,nativeLanguage:'PASS',rtlPersistence:'PASS',nativeProfile:'PASS',nativeTheme:'PASS',identity:'synthetic verified API only',paidCalls:0}));
