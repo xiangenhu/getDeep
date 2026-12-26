@@ -26,7 +26,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${fraunces.variable} ${jetbrains.variable}`}>
-      <head>
+      <head><script async src="https://oauth.skoonline.org/sdk/studio-splash.js" data-app="Subtext" />
         <link rel="stylesheet" href="https://oauth.skoonline.org/sdk/studio.css" />
         <script async type="module" src="/studio-footer.mjs" />
         <script async type="module" src="/studio-header.mjs" />
