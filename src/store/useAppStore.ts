@@ -98,7 +98,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setAuth: (user, token) => {
     set({ user, authToken: token, authLoading: false, guestMode: false });
-    track(user.email, VERBS.launched, ACTIVITIES.app);
+    // Studio owns the launch. Session refreshes must not emit a second one.
   },
 
   setAuthLoading: (loading) => set({ authLoading: loading }),
