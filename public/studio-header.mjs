@@ -42,7 +42,7 @@ if (!customElements.get('subtext-studio-header')) {
           location.assign('/auth/studio?method='+method);
         }});
       }else this.#login.update({language:this.#config.language?.value||'en'});
-      const configuration = { ...this.#config, ...(this.#config.login?{login:{...this.#config.login,open:this.#openLogin}}:{}), ...(this.#config.auth?.authenticated ? { logoutApp: { open: () => this.#signOut('application') }, logoutStudio: { open: () => this.#signOut('studio') } } : {}) };
+      const configuration = { ...this.#config, navigation: [...(this.#config.navigation || []), publicStoryLink(this.#config.language?.value)], ...(this.#config.login?{login:{...this.#config.login,open:this.#openLogin}}:{}), ...(this.#config.auth?.authenticated ? { logoutApp: { open: () => this.#signOut('application') }, logoutStudio: { open: () => this.#signOut('studio') } } : {}) };
       if (this.#header) this.#header.update(configuration);
       else this.#header = mountStudioHeader(this, configuration);
       if (this.#config.auth?.authenticated) completeStudioSession({ appId: 'subtext', sessionStatus: 'authenticated' });
@@ -65,4 +65,17 @@ if (!customElements.get('subtext-studio-login')) {
     attributeChangedCallback() { this.#widget?.update({language:this.getAttribute('data-language') || 'en'}); }
     disconnectedCallback() { this.#widget?.destroy(); this.#widget = undefined; }
   });
+}
+
+
+// The public story is a static document, outside the application router.
+function publicStoryLink(locale) {
+  const lang = String(locale || 'en').toLowerCase();
+  if (/^zh[-_](?:tw|hk|hant)/.test(lang)) {
+    return { id: 'usecases', label: '應用案例', href: '/usecases#zh-Hant' };
+  }
+  if (/^zh(?:$|[-_])/.test(lang)) {
+    return { id: 'usecases', label: '应用案例', href: '/usecases#zh' };
+  }
+  return { id: 'usecases', label: 'Use cases', href: '/usecases' };
 }

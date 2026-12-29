@@ -36,6 +36,9 @@ try {
   try { await header.waitFor(); } catch (error) { console.log(JSON.stringify({ width, errors, requestsFailed, location:page.url(), hosts:await page.locator('subtext-studio-header').count(), body:(await page.locator('body').innerText()).slice(0,1500) }));await page.screenshot({path:'u04-evidence/subtext-failed-'+width+'.png'});throw error; }
   await page.getByRole('button', { name:'Sign in with Studio', exact:true }).waitFor();
   assert.equal(await header.count(),1);
+  const useCases=header.locator('a[data-studio-focus="nav:usecases"]');
+  assert.equal(await useCases.textContent(),'Use cases');
+  assert.equal(await useCases.getAttribute('href'),origin+'/usecases');
   assert.equal(await page.locator('footer.studio-footer').count(),1);
   assert.equal(await page.locator('subtext-studio-login').count(),0);
   assert.equal(await header.locator('.studio-profile').count(),0);
@@ -98,7 +101,10 @@ try {
   const aiDialog=page.getByRole('dialog',{name:'Profile and AI settings',exact:true});await aiDialog.waitFor();
   await aiDialog.getByRole('button',{name:'Close',exact:true}).click();
   await header.locator('.studio-profile>.studio-control').click();
-  assert(await header.getByRole('button',{name:'Sign out of Studio',exact:true}).isEnabled());
+  const signOut=header.getByRole('button',{name:'Sign out of this app',exact:true});
+  await signOut.waitFor({state:'visible'});
+  assert(await signOut.isEnabled());
+  assert.equal(await header.getByRole('button',{name:'Sign out of Studio',exact:true,includeHidden:true}).count(),0);
   await header.getByRole('button',{name:'App account settings',exact:true}).click();
   await page.getByText('Default Language',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Cancel',exact:true}).waitFor();
